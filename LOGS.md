@@ -109,4 +109,5 @@ Newest entries at the bottom.
   * Problem sizes: B=8, T=128, C=256, NH=4, HS=64, MAX_T=256.
 
 **Open**
-* Not yet fixed in the doc: tooling is still front-loaded (move graded work earlier, and say what can be dropped), there is no CPU timing for the per-kernel table, the cluster scripts are underspecified (`submit.sh` working directory and quoting, CSVs never copied back, rsync `--delete` wipes build trees), and the `-DCMAKE_CUDA_ARCHITECTURES=89` fallback may be ineffective (unconfirmed).
+* Later the same session: Phase 1 now comes before PR 0.6 (graded work first), the doc lists 5 droppable extras, and the bench times the CPU reference (`mode = cpu`) for the per-kernel table.
+* Left for PR 0: the cluster scripts are underspecified (`submit.sh` working directory and quoting, CSVs never copied back, rsync `--delete` wipes build trees), and the `-DCMAKE_CUDA_ARCHITECTURES=89` fallback may be ineffective (unconfirmed).

@@ -443,9 +443,9 @@ flowchart LR
 ```mermaid
 flowchart LR
   P0["PR 0: import kit, cluster scripts, re-measure ceilings"] --> P05["PR 0.5: harness hardening"]
-  P05 --> P06["PR 0.6: project_ext.h, stream launchers, bench"]
-  P06 --> PH1["Phase 1: v1 of 5 kernels"]
-  PH1 --> PH3["Phase 3: v2+ of 5 kernels"]
+  P05 --> PH1["Phase 1: v1 of 5 kernels"]
+  PH1 --> P06["PR 0.6: project_ext.h, stream launchers, bench"]
+  P06 --> PH3["Phase 3: v2+ of 5 kernels"]
   PH3 --> PH2["Phase 2: pipeline variants 1-5"]
   PH2 --> REP["Report"]
 ```
@@ -453,6 +453,11 @@ flowchart LR
 Phase 3 comes before Phase 2 because Phase 2's first change ("best version
 per op") needs the Phase 3 versions. The PDF numbers the phases 1, 2, 3; the
 order of work does not change the grade.
+
+Graded work comes before tooling: Phase 1 (30%) needs only the hardened
+tests and `block_forward`, so it starts right after PR 0.5. The bench
+(PR 0.6) is built after Phase 1 and fills in the v1 rows then, because every
+row can be re-run from the final commit (CUJ 3).
 
 ## Alternatives Considered
 
@@ -625,11 +630,11 @@ needed for the grade.
 |---|---|---|---|---|
 | 0 | Import starter kit, cluster scripts, re-measure ceilings | none (blocks all) | n/a | no |
 | 0.5 | Harness hardening | none (makes G1-G3 trustworthy) | n/a | no |
-| 0.6 | `project_ext.h`, `_stream` launchers, `bench_kernels` | none (G4) | n/a | no |
 | 1 | GELU v1 + residual v1 | Phase 1 (30%) | tests PASS | no |
 | 2 | LayerNorm v1 | Phase 1 | test PASS | no |
 | 3 | Softmax v1 | Phase 1 | test PASS | no |
 | 4 | Attention v1 + Phase 1 gate (`block_forward 1 gpu`, CPU baseline) | Phase 1 | test PASS + end-to-end PASS | no |
+| 0.6 | `project_ext.h`, `_stream` launchers, `bench_kernels`; v1 bench rows (done after PR 4) | none (G4) | n/a | no (but see extras below) |
 | 5 | GELU v2 + residual v2 (`float4`) | Phase 3 (25%) | PASS + measured vs v1 + explanation | no |
 | 6 | LayerNorm v2 (warp per row); v3 (block per row) | Phase 3 | same | v3 only |
 | 7 | Softmax v2 (warp per row); v3 (online) | Phase 3 | same | v3 only |
@@ -640,6 +645,17 @@ needed for the grade.
 | 12 | Variant 4: Q/K/V projections on 3 streams | Phase 2 | same | no (PDF names streams) |
 | 13 | Variant 5: CUDA Graph replay | Phase 2 | same | no (PDF names async/graphs) |
 | 14 | Report | Report (20%) | 4 pages, tables, method | no |
+
+Extras that are cut first, in this order, if the deadline is tight (the PR
+still ships without them):
+
+1.  `scripts/try_nsys.sh` (PR 0): nsys is never a dependency.
+2.  `*_kernel_info` and the printed theoretical occupancy (PR 0.6): derive
+    occupancy by hand from `-Xptxas -v` and the block size instead.
+3.  `scripts/sass.sh` (PR 0.6): cite SASS only where a PR needs it.
+4.  `scripts/plots.py` (PR 14): tables only, no charts.
+5.  Cold-L2 timing in the bench (PR 0.6): report warm numbers only and state
+    the limit in the report.
 
 Every PR also appends a `LOGS.md` entry and, from PR 1 on, adds rows to
 `results/`. Each kernel PR is graded in the oral exam too, through its
@@ -794,7 +810,7 @@ local-only and never committed. The starter kit's holes are not emailed to
 the professor (emails are for blockers only, LOGS.md session 1 wrap-up); they
 are described in the report's extra page and in the PR.
 
-#### PR 0.6: extension header, stream launchers, bench
+#### PR 0.6: extension header, stream launchers, bench (after PR 4)
 
 ##### 13. `include/project_ext.h` (Create)
 
@@ -818,8 +834,8 @@ are described in the report's extra page and in the PR.
 
 *   **Type / Scope**: measurement program (`main`).
 *   **Proposed Changes**:
-    *   Usage: `bench_kernels <op> <version> [warm|cold|both] [K] [R]`.
-        Defaults: `both`, K = 11, R = 100.
+    *   Usage: `bench_kernels <op> <version> [cpu|warm|cold|all] [K] [R]`.
+        Defaults: `all`, K = 11, R = 100.
     *   Setup per op: the exact sizes, seed (`std::srand(1234)`) and
         `fill_random` ranges of the matching test file, written as one small
         function per op.
@@ -827,6 +843,9 @@ are described in the report's extra page and in the PR.
         output, run the GPU launcher once, then `sync_ok()` +
         `count_nonfinite` + `check_tensor` with the test's tolerance. On
         FAIL, print FAIL and exit 1 with no timing rows.
+    *   CPU: K repeats of the CPU reference (the same call the gate already
+        makes), timed with `std::chrono::steady_clock`; one row with
+        `mode = cpu`. This fills the CPU column of the per-kernel table.
     *   Warm: K repeats of (event, R launches, event); sample = ms / R.
     *   Cold: K repeats of (write 96 MB scratch buffer with a simple kernel,
         event, 1 launch, event); sample = that launch's ms.
@@ -902,12 +921,13 @@ spread of `results/ceilings.csv`, which validates the bench's arithmetic.
 
 *   **Proposed Changes**: no new `TEST` for v1 (the kit already has
     `V1`). From PR 5 on, each new version adds `TEST(<Op>Forward, VN)`.
-    Every kernel PR appends its bench rows to `results/kernels.csv`.
+    From PR 5 on, every kernel PR appends its bench rows to
+    `results/kernels.csv`; PR 0.6 adds the CPU and v1 rows for all five ops.
 
 **Phase 1 gate (end of PR 4)**: all five `V1` tests PASS in `bin-check`;
 `block_forward 1 gpu` PASSES at 2e-2; `block_forward 1 cpu` time recorded in
-`results/pipeline.csv` as the CPU baseline; bench rows (warm and cold) for
-every v1.
+`results/pipeline.csv` as the CPU baseline. Bench rows for v1 are added by
+PR 0.6, right after this gate.
 
 #### Phase 3: PRs 5-8
 
