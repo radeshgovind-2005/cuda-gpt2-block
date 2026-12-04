@@ -2,7 +2,7 @@
 
 * **Author:** Radesh Govind
 * **Date:** 2026-12-04
-* **Status:** draft for discussion, not yet agreed
+* **Status:** superseded as the build plan by [`docs/designs/cuda-gpt2-block.md`](designs/cuda-gpt2-block.md) (2026-12-04). Where the two disagree (nvprof baseline in PR 1, `gld_efficiency` in PR 5, strided attention in PR 10, the PR template in section 7), the design doc wins. Sections 3 and 6 (course rules, lecture map) still apply.
 
 This file is the working plan. It works backwards from what is graded, and splits the work into small pull requests (PRs). Each PR has a clear goal, proof that it works, and a short list of things you must be able to explain in the oral discussion.
 
