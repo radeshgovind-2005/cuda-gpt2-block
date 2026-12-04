@@ -1,0 +1,161 @@
+# Raw output of tools/probe (job.sh = OAR job 47678, job2.sh = second job), node alakazam-06, 2026-12-04
+
+## job.sh
+### host: alakazam-06  date: 2026-12-04T13:59:02+00:00
+### OS
+PRETTY_NAME="Debian GNU/Linux 12 (bookworm)"
+NAME="Debian GNU/Linux"
+6.1.0-21-amd64
+### CPU
+CPU(s):                               64
+Model name:                           AMD EPYC 9124 16-Core Processor
+Thread(s) per core:                   2
+Socket(s):                            2
+CPU(s) scaling MHz:                   62%
+NUMA node(s):                         2
+               total        used        free      shared  buff/cache   available
+Mem:             251           3         248           0           1         248
+### nvidia-smi
+name, driver_version, memory.total [MiB], pcie.link.gen.max, pcie.link.width.max, clocks.max.sm [MHz], clocks.max.memory [MHz], power.limit [W]
+NVIDIA L4, 525.147.05, 23034 MiB, 4, 16, 2040 MHz, 6251 MHz, 72.00 W
+	[4mGPU0	CPU Affinity	NUMA Affinity[0m
+GPU0	 X 	0-15,32-47	0
+
+Legend:
+
+### tools
+/usr/bin/nvcc
+/usr/bin/nsys
+/usr/bin/ncu
+/usr/bin/nvprof
+/usr/bin/cmake
+/usr/bin/gcc
+/usr/bin/g++
+Cuda compilation tools, release 11.8, V11.8.89
+Build cuda_11.8.r11.8/compiler.31833905_0
+NVIDIA Nsight Systems version 2022.4.2.1-df9881f
+Version 2022.3.0.0 (build 31729285) (public-release)
+gcc (Debian 12.2.0-14) 12.2.0
+cmake version 3.25.1
+### build
+probe.cu(10): warning #177-D: variable "l2persist" was declared but never referenced
+
+name=NVIDIA L4
+cc=8.9
+runtime=11080 driver=12000
+SMs=58
+maxThreadsPerBlock=1024
+maxThreadsPerSM=1536
+warpSize=32
+regsPerBlock=65536 regsPerSM=65536
+sharedMemPerBlock=49152 sharedMemPerBlockOptin=101376 sharedMemPerSM=102400
+L2=50331648 bytes persistingL2Max=37748736
+globalMem=23611244544
+smClock=2040000 kHz memClock=6251000 kHz busWidth=192 bits
+theoreticalBW=300.0 GB/s (2*memclk*bus/8)
+maxBlocksPerSM=24 asyncEngines=2 concurrentKernels=1
+copy 1024 MiB: 232.3 GB/s (read+write), 9245.18 us/launch
+copy 4 MiB: 1450.0 GB/s (read+write), 5.79 us/launch
+empty kernel back-to-back: 1.44 us/launch
+last error: no error
+### nvprof test
+======== Warning: This version of nvprof doesn't support the underlying device, GPU profiling skipped
+======== Warning: nvprof is not supported on devices with compute capability 8.0 and higher.
+                  Use NVIDIA Nsight Systems for GPU tracing and CPU sampling and NVIDIA Nsight Compute for GPU profiling.
+                  Refer https://developer.nvidia.com/tools-overview for more details.
+
+### ncu test
+maxThreadsPerSM=1536
+warpSize=32
+regsPerBlock=65536 regsPerSM=65536
+sharedMemPerBlock=49152 sharedMemPerBlockOptin=101376 sharedMemPerSM=102400
+L2=50331648 bytes persistingL2Max=37748736
+globalMem=23611244544
+smClock=2040000 kHz memClock=6251000 kHz busWidth=192 bits
+theoreticalBW=300.0 GB/s (2*memclk*bus/8)
+maxBlocksPerSM=24 asyncEngines=2 concurrentKernels=1
+copy 1024 MiB: 231.8 GB/s (read+write), 9265.36 us/launch
+copy 4 MiB: 34.9 GB/s (read+write), 240.04 us/launch
+empty kernel back-to-back: 243.02 us/launch
+last error: no error
+==WARNING== No kernels were profiled.
+==WARNING== Profiling kernels launched by child processes requires the --target-processes all option.
+### nsys test
+nsys exit=0
+ls: cannot access 'probe_nsys*': No such file or directory
+===ERR
+/home/cp31/Documents:
+NVIDIA Nsight Compute
+
+/home/cp31/Documents/NVIDIA Nsight Compute:
+2022.3.0
+
+/home/cp31/Documents/NVIDIA Nsight Compute/2022.3.0:
+Sections
+
+/home/cp31/Documents/NVIDIA Nsight Compute/2022.3.0/Sections:
+
+## job2.sh
+total 856
+drwxr-xr-x  2 cp31 cp   4096 Dec  4 14:00 .
+drwxr-xr-x 13 cp31 cp   4096 Dec  4 13:59 ..
+-rwxr-xr-x  1 cp31 cp    365 Dec  4 14:00 job2.sh
+-rwxr-xr-x  1 cp31 cp   1035 Dec  4 13:58 job.sh
+-rwxr-xr-x  1 cp31 cp 835720 Dec  4 13:59 probe
+-rw-r--r--  1 cp31 cp      0 Dec  4 14:00 probe2.err
+-rw-r--r--  1 cp31 cp   2469 Dec  4 14:00 probe2.out
+-rw-r--r--  1 cp31 cp   2954 Dec  4 13:58 probe.cu
+-rw-r--r--  1 cp31 cp      0 Dec  4 13:58 probe.err
+-rw-r--r--  1 cp31 cp   3150 Dec  4 13:59 probe.out
+-rwxr-xr-x  1 cp31 cp    148 Dec  4 14:00 submit2.sh
+-rwxr-xr-x  1 cp31 cp    117 Dec  4 13:58 submit.sh
+### ncu full (first kernel only)
+==PROF== Connected to process 3942024 (/home/cp31/probe/probe)
+==ERROR== ERR_NVGPUCTRPERM - The user does not have permission to access NVIDIA GPU Performance Counters on the target device 0. For instructions on enabling permissions and to get more information see https://developer.nvidia.com/ERR_NVGPUCTRPERM
+==PROF== Disconnected from process 3942024
+==WARNING== No kernels were profiled.
+==WARNING== Profiling kernels launched by child processes requires the --target-processes all option.
+### nsys
+WARNING: CPU IP/backtrace sampling not supported, disabling.
+Try the 'nsys status --environment' command to learn more.
+
+WARNING: CPU context switch tracing not supported, disabling.
+Try the 'nsys status --environment' command to learn more.
+
+name=NVIDIA L4
+cc=8.9
+runtime=11080 driver=12000
+SMs=58
+maxThreadsPerBlock=1024
+maxThreadsPerSM=1536
+warpSize=32
+regsPerBlock=65536 regsPerSM=65536
+sharedMemPerBlock=49152 sharedMemPerBlockOptin=101376 sharedMemPerSM=102400
+L2=50331648 bytes persistingL2Max=37748736
+globalMem=23611244544
+smClock=2040000 kHz memClock=6251000 kHz busWidth=192 bits
+theoreticalBW=300.0 GB/s (2*memclk*bus/8)
+maxBlocksPerSM=24 asyncEngines=2 concurrentKernels=1
+copy 1024 MiB: 232.1 GB/s (read+write), 9254.25 us/launch
+copy 4 MiB: 1247.3 GB/s (read+write), 6.73 us/launch
+empty kernel back-to-back: 3.05 us/launch
+last error: no error
+FATAL ERROR: /build/agent/work/323cb361ab84164c/QuadD/Common/GpuTraits/Src/GpuTicksConverter.cpp(376): Throw in function QuadDCommon::TimestampType GpuTraits::GpuTicksConverter::ConvertToCpuTime(const QuadDCommon::Uuid&, uint64_t&) const
+Dynamic exception type: boost::wrapexcept<QuadDCommon::NotFoundException>
+std::exception::what: NotFoundException
+[QuadDCommon::tag_message*] = No GPU associated to the given UUID
+
+Generating '/tmp/nsys-report-5153.qdstrm'
+total 856
+drwxr-xr-x  2 cp31 cp   4096 Dec  4 14:00 .
+drwxr-xr-x 13 cp31 cp   4096 Dec  4 13:59 ..
+-rwxr-xr-x  1 cp31 cp   1035 Dec  4 13:58 job.sh
+-rwxr-xr-x  1 cp31 cp    365 Dec  4 14:00 job2.sh
+-rwxr-xr-x  1 cp31 cp 835720 Dec  4 13:59 probe
+-rw-r--r--  1 cp31 cp   2954 Dec  4 13:58 probe.cu
+-rw-r--r--  1 cp31 cp      0 Dec  4 13:58 probe.err
+-rw-r--r--  1 cp31 cp   3150 Dec  4 13:59 probe.out
+-rw-r--r--  1 cp31 cp      0 Dec  4 14:00 probe2.err
+-rw-r--r--  1 cp31 cp   1857 Dec  4 14:00 probe2.out
+-rwxr-xr-x  1 cp31 cp    117 Dec  4 13:58 submit.sh
+-rwxr-xr-x  1 cp31 cp    148 Dec  4 14:00 submit2.sh
