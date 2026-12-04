@@ -57,3 +57,57 @@ Newest entries at the bottom.
 * Reading: alakazam-06 is not a "production" node, so it is missing software. Use `nsys profile` or cudaEvents.
 * No counter access (ncu) is offered, so per-kernel hardware metrics are off the table. Measurement = cudaEvents + GB/s, plus nsys timelines if a node with working nsys is found.
 * nsys test across alakazam-01..08 (2026-12-04): only alakazam-06 was free. The others are busy with long jobs, and the earliest free slot was 2026-12-05. On alakazam-06, nsys 2022.4.2.1 crashes ("No GPU associated to the given UUID") even with minimal flags (`--trace=cuda --sample=none --cpuctxsw=none`). No report file is produced.
+
+### Session 1 wrap-up (2026-12-04)
+
+* Email to the professor: shortened at the student's request to the profiling issue only. The fallback is described as "velocidade de acesso à memória (GB/s)" instead of "largura de banda efetiva" (effective bandwidth = bytes read + written / kernel time), which is plainer. Sent by the student.
+* Repo: lecture slides and the assignment PDF are committed (the student's choice: keep all material in one place). The professor email is excluded via `.gitignore` (private correspondence).
+* GitHub rejected the first push (GH007: private email in the commit). Fix: set this repo's `user.email` to the GitHub noreply address (`<id>+<login>@users.noreply.github.com`), which the initial commit already used, then amend and push. The global git config was not changed.
+* PR #1 "Planning: roadmap, research and L4 environment" opened and merged by the student: https://github.com/radeshgovind-2005/cuda-gpt2-block/pull/1
+* Working preferences captured this session: short macro answers; details in files; short, direct emails to the professor about blockers only; open attribution of llm.c with "what was taken / what was changed".
+* Next session: `/egm:egm-draft concepts_brief.md` -> `docs/designs/cuda-gpt2-block.md`, then `/egm:egm-review`, then PR 0 (import the starter kit and add the cluster scripts).
+
+## Session 2 — 2026-12-04 — design doc (`/egm:egm-draft`)
+
+**Decisions**
+* Design doc written: [`docs/designs/cuda-gpt2-block.md`](docs/designs/cuda-gpt2-block.md). It is now the build plan; `docs/ROADMAP.md` points to it and keeps only the course rules and the lecture map.
+* **D1: timing code lives in a separate program, `bench/bench_kernels.cu`** (not in the starter-kit tests, not scripts only). It uses the tests' sizes and seed and refuses to time an output that fails `check_tensor`, so its inputs cannot drift from the tests'.
+* PR plan: 0 (import kit, scripts, ceilings, try newer nsys), 0.5 (harness hardening), 0.6 (`project_ext.h`, `_stream` launchers, bench), 1-4 (Phase 1), 5-8 (Phase 3), 9-13 (Phase 2 variants 1-5), 14 (report). Only LayerNorm v3 and softmax v3 are marked "drop if late".
+* `block_forward [version] [gpu|cpu] [pipeline-variant]`: variants are cumulative (each = previous + one change) and fix their own per-op versions; variant 0 = the kit's behaviour.
+* Sliced QKV (3 cuBLAS calls) is measured, not assumed; fallback = attention reading the packed buffer (variant 2b).
+* PR 0 tries a newer nsys in `~/opt` (as the brief said). Supplement if it works, never a dependency. No request to the admins.
+* Starter-kit test holes are **not** emailed to the professor (emails = blockers only); they go in the PR and the report's extra page.
+
+**Sources**
+* Starter kit `README.md`, `include/project.h`, `include/linear_forward.h`, `src/assemble/block_forward.cu`, `CMakeLists.txt`, tests (read-only).
+* Found while drafting: the kit's README lists `test/` and `block_forward.cu` as editable, so hardening and the third argument need no permission; only `CMakeLists.txt` edits are outside the list. `linear_forward_cublas` has no bias, so slicing `qkv_w` by `d_W + i*C*C` is enough. The kit's `CMakeLists.txt` hard-codes `bin/`, so separate check/timing builds must copy `bin/` rather than override the output folder.
+
+**Open**
+* Deadline and report template still unknown.
+* Course slides and the assignment PDF are in a public repo: check the course policy before submitting the commit ID.
+* Next: `/egm:egm-review docs/designs/cuda-gpt2-block.md` (fresh-context review), then PR 0.
+
+### Session 2 (cont.) — 2026-12-04 — design review (`/egm:egm-review`)
+
+**Decisions**
+* Ran the full interactive review (Stages 5-9). Reports: `zoom_out_report.md`, `comprehension_report.md`, `critic_report.md`, `intermediate_zoom_out_report.md` and `implementation_readiness_report.md`. Result: the design is sound, but 3 blockers and many gaps in the details.
+* Fixed in the design doc:
+  * **Safety net.** New `include/check_ext.h` with one check, used by the tests, the bench and `block_forward`: NaN-fill, sync, count non-finite values, then `check_tensor`.
+  * **Dropped the post-loop `cudaGetLastError()`.** It can never fire, because the kit's launchers already clear the error.
+  * **Phase 2 simplified.** An explicit variant table with a base for each variant, and a rule for "faster" (the median must be below the other's minimum). The 2b packed-attention fallback is dropped. Variant 4 always uses the sliced QKV calls, with one cuBLAS handle per stream.
+  * **Attention v2 tile sweep** limited to 16 and 32 (tile 64 needs 64 KB of shared memory).
+  * **Cosmetic fixes:** links, a dimensions table, and definitions of "the PDF" and "the brief".
+* This supersedes two Session 2 entries above. "Cumulative, each = previous + one change" is now "each variant names its base". The variant 2b fallback is dropped.
+* Correction to D1 above: the bench gate catches broken code, not inputs that drift from the tests (the sizes are copied). The bench now prints its sizes on each run.
+
+**Sources**
+* Verified in the starter kit by hand:
+  * `block_forward.cu:301` uses a bare `check_tensor` (passes NaN).
+  * `include/project.h:17`: `CUDA_CHECK(call)` is `(call)` without `-DCHECK`.
+  * Every launcher ends with `CUDA_CHECK(cudaGetLastError())`.
+  * `block_forward.cu:193` creates the cuBLAS handle and passes it in, so `cublasSetStream` is reachable.
+  * Problem sizes: B=8, T=128, C=256, NH=4, HS=64, MAX_T=256.
+
+**Open**
+* Later the same session: Phase 1 now comes before PR 0.6 (graded work first), the doc lists 5 droppable extras, and the bench times the CPU reference (`mode = cpu`) for the per-kernel table.
+* Left for PR 0: the cluster scripts are underspecified (`submit.sh` working directory and quoting, CSVs never copied back, rsync `--delete` wipes build trees), and the `-DCMAKE_CUDA_ARCHITECTURES=89` fallback may be ineffective (unconfirmed).
