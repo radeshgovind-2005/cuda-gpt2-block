@@ -86,3 +86,27 @@ Newest entries at the bottom.
 * Deadline and report template still unknown.
 * Course slides and the assignment PDF are in a public repo: check the course policy before submitting the commit ID.
 * Next: `/egm:egm-review docs/designs/cuda-gpt2-block.md` (fresh-context review), then PR 0.
+
+### Session 2 (cont.) — 2026-12-04 — design review (`/egm:egm-review`)
+
+**Decisions**
+* Ran the full interactive review (Stages 5-9). Reports: `zoom_out_report.md`, `comprehension_report.md`, `critic_report.md`, `intermediate_zoom_out_report.md` and `implementation_readiness_report.md`. Result: the design is sound, but 3 blockers and many gaps in the details.
+* Fixed in the design doc:
+  * **Safety net.** New `include/check_ext.h` with one check, used by the tests, the bench and `block_forward`: NaN-fill, sync, count non-finite values, then `check_tensor`.
+  * **Dropped the post-loop `cudaGetLastError()`.** It can never fire, because the kit's launchers already clear the error.
+  * **Phase 2 simplified.** An explicit variant table with a base for each variant, and a rule for "faster" (the median must be below the other's minimum). The 2b packed-attention fallback is dropped. Variant 4 always uses the sliced QKV calls, with one cuBLAS handle per stream.
+  * **Attention v2 tile sweep** limited to 16 and 32 (tile 64 needs 64 KB of shared memory).
+  * **Cosmetic fixes:** links, a dimensions table, and definitions of "the PDF" and "the brief".
+* This supersedes two Session 2 entries above. "Cumulative, each = previous + one change" is now "each variant names its base". The variant 2b fallback is dropped.
+* Correction to D1 above: the bench gate catches broken code, not inputs that drift from the tests (the sizes are copied). The bench now prints its sizes on each run.
+
+**Sources**
+* Verified in the starter kit by hand:
+  * `block_forward.cu:301` uses a bare `check_tensor` (passes NaN).
+  * `include/project.h:17`: `CUDA_CHECK(call)` is `(call)` without `-DCHECK`.
+  * Every launcher ends with `CUDA_CHECK(cudaGetLastError())`.
+  * `block_forward.cu:193` creates the cuBLAS handle and passes it in, so `cublasSetStream` is reachable.
+  * Problem sizes: B=8, T=128, C=256, NH=4, HS=64, MAX_T=256.
+
+**Open**
+* Not yet fixed in the doc: tooling is still front-loaded (move graded work earlier, and say what can be dropped), there is no CPU timing for the per-kernel table, the cluster scripts are underspecified (`submit.sh` working directory and quoting, CSVs never copied back, rsync `--delete` wipes build trees), and the `-DCMAKE_CUDA_ARCHITECTURES=89` fallback may be ineffective (unconfirmed).

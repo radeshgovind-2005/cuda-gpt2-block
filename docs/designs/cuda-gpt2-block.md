@@ -3,8 +3,8 @@
 *   **Author:** Radesh Govind
 *   **Status:** Proposed
 *   **Date:** 2026-12-04
-*   **Predecessor:** [`concepts_brief.md`](concepts_brief.md) (after Goldfish review round 1)
-*   **Supersedes:** the stage and PR lists in [`docs/ROADMAP.md`](docs/ROADMAP.md) sections 4-5, where the two disagree
+*   **Predecessor:** [`concepts_brief.md`](../../concepts_brief.md) ("the brief"; after Goldfish review round 1)
+*   **Supersedes:** the stage and PR lists in [`docs/ROADMAP.md`](../ROADMAP.md) sections 4-5, where the two disagree
 
 --------------------------------------------------------------------------------
 
@@ -20,7 +20,22 @@ The work is done alone by a student who is new to CUDA. It runs on an NVIDIA L4
 (sm_89, CUDA 11.8) on the DI cluster, through the OAR scheduler. The course
 starter kit (`MEI-ParallelComputingLabs/compar2627_project2`) is the
 specification. It fixes the launcher signatures, the CPU reference, the tests,
-the tolerances and the pipeline driver.
+the tolerances and the pipeline driver. The assignment handout,
+[`docs/ComPar2627-Project2.pdf`](../ComPar2627-Project2.pdf), is called "the
+PDF" below.
+
+Problem sizes, fixed by the kit (`src/assemble/block_forward.cu`,
+`src/project/attention_forward.cu`):
+
+| Symbol | Meaning | Value |
+|---|---|---|
+| B | batch size | 8 |
+| T | sequence length | 128 |
+| C | channels (model width) | 256 |
+| NH | attention heads | 4 |
+| HS | head size, C / NH | 64 |
+| ROWS | B x T, rows seen by row-wise ops and GEMMs | 1024 |
+| MAX_T | compile-time bound on T in attention v1 | 256 |
 
 This document is the build plan that the pull requests (PRs) follow. It states:
 
@@ -48,7 +63,7 @@ things stand in the way of producing those numbers honestly:
         result.
 2.  **The profilers named by the assignment do not run on the L4.** nvprof
     refuses compute capability 8.0 and above, ncu fails with
-    `ERR_NVGPUCTRPERM` (no counter access), and the installed nsys 2022.4
+    `ERR_NVGPUCTRPERM` (no counter access), and the installed nsys 2022.4.2.1
     crashes. The professor's answer (2026-12-04) was to use `nsys profile` or
     cudaEvents. So per-kernel hardware metrics such as `gld_efficiency` or
     achieved occupancy cannot be collected.
@@ -127,8 +142,8 @@ Each goal names the phase it serves and how it is checked.
 ## Open Questions
 
 *   **Deadline.** Unknown. Until it is known, the PR plan fixes an order but
-    not dates. The Detailed Implementation section will mark which PRs can be
-    dropped if time runs short.
+    not dates. The "Drop if late" column in the Detailed Implementation Plan
+    marks which PRs can be dropped if time runs short.
 *   **Report template.** Not yet provided. The report PR assumes LaTeX, 4
     pages plus one extra page for sources and AI-assistance disclosure.
 *   **Grading GPU.** Is the L4 the GPU used for grading, and are all
@@ -219,16 +234,19 @@ not change" can be checked with `git diff upstream/main -- include/project.h`.
 
 ### 2. Harness hardening (PR 0.5)
 
-Before any kernel is written, the tests are changed so that a wrong result
-cannot pass:
+Before any kernel is written, the tests are changed so that the five holes
+below can no longer hide a wrong result. All three programs that judge an
+output (the tests, `bench_kernels` and `block_forward`) use the same helpers
+from one new header, `include/check_ext.h`, so the check cannot differ
+between them:
 
 | Hole | Fix | How we prove the fix |
 |---|---|---|
 | GELU test ignores `check_tensor`'s result | Wrap it in `EXPECT_TRUE(...)` like the other tests | Empty GELU stub must FAIL |
-| `check_tensor` passes NaN | In each test, before `check_tensor`, count non-finite values in the output (`std::isfinite`) and `EXPECT_EQ(count, 0)`. `src/common/check_tensor.cpp` stays unchanged | A stub that writes NaN must FAIL |
+| `check_tensor` passes NaN | Before every `check_tensor` call (tests, bench and `block_forward`), count non-finite values in the output (`std::isfinite`) and fail if the count is not 0. `src/common/check_tensor.cpp` stays unchanged | A stub that writes NaN must FAIL |
 | Output buffer may already hold a correct answer | Fill every output buffer with NaN (`cudaMemset` to `0xFF` bytes, which is a NaN pattern for float) before the checked launch | An empty stub that writes nothing must FAIL |
-| `CUDA_CHECK` is a no-op without `-DCHECK` | Correctness runs always use a `-DCHECK` build. Timing builds call `cudaGetLastError()` after the timed loop and fail the test if it is not `cudaSuccess` | A launch with 2048 threads per block must FAIL in both builds |
-| `block_forward` checks a buffer the warm-up already filled | Fill the output buffer with NaN after the warm-up and before the timed passes | Breaking the timed path must FAIL the end-to-end check |
+| Without `-DCHECK`, `CUDA_CHECK(call)` is just `(call)`, and each kit launcher already calls `cudaGetLastError()`, which clears a launch error before anyone else can see it | Do not rely on reading the error later. A launch that never ran leaves the NaN-filled output untouched, so the non-finite count catches it in every build. Errors raised while a kernel runs are sticky, so the helper also checks the return value of `cudaDeviceSynchronize()` before reading the output. Correctness runs still use a `-DCHECK` build | A launch with 2048 threads per block must FAIL in both builds |
+| `block_forward` checks a buffer the warm-up already filled, with bare `check_tensor` | Fill `b.resid2` with NaN after the warm-up, and before its `check_tensor` count non-finite values and exit 1 if any | Breaking the timed path must FAIL the end-to-end check |
 
 The holes and their fixes are described in the report as part of the method;
 they are not emailed to the professor, because we fix them ourselves.
@@ -256,7 +274,7 @@ The required launcher keeps its exact signature and behaviour (stream 0). The
 pipeline can call the `_stream` form to put work on other streams or inside a
 CUDA Graph capture.
 
-Planned versions (the Detailed Implementation section gives the full list):
+Planned versions (the Detailed Implementation Plan gives the full list):
 
 | Op | v1 (Phase 1) | v2+ (Phase 3) |
 |---|---|---|
@@ -283,38 +301,58 @@ The command line gets an optional third argument:
 *   For variants `>= 1` the per-op versions come from the table, and
     `kernel-version` is ignored with a printed note. This keeps each report
     row tied to one fixed configuration.
-*   Variants are cumulative: variant N is variant N-1 plus exactly one change.
-    This makes the speedup of each row the effect of one change.
+*   Each variant names its **base** variant and adds one change to it, so a
+    row's speedup is measured against its base, not against the row above.
+    Variant 1 is the exception: it switches every op to its best version at
+    once, and the per-op gains are already in the kernel table.
+*   The pipeline has no softmax step: the kit's `gpu_forward` never calls
+    `softmax_forward`, because attention computes its own softmax. Softmax
+    v2/v3 appear only in the per-kernel table.
+
+| Variant | Base | Change | If it is slower than its base |
+|---|---|---|---|
+| 0 | none | kit as shipped (all ops at `kernel-version`) | n/a |
+| 1 | 0 | best version per op | n/a (each choice is already measured) |
+| 2 | 1 | QKV as three sliced cuBLAS calls, no copies | keep the row as a negative result |
+| 3 | faster of 1 and 2 | fused residual + LayerNorm | keep the row as a negative result |
+| 4 | 3 | Q, K, V projections on three streams (always uses the sliced calls) | keep the row; if 3 did not use slicing, the row turns on slicing and streams together and the report says so |
+| 5 | 4 | whole pass replayed from a CUDA Graph | keep the row as a negative result |
+
+**Rule for "faster".** The GPU clock cannot be locked, so a change counts as
+faster only if its warm median is below the other option's minimum.
+Otherwise the two are treated as equal and the simpler option is kept.
 
 ```mermaid
 flowchart LR
   V0["0: kit baseline (all v1)"] --> V1["1: best version per op"]
   V1 --> V2["2: QKV as 3 sliced cuBLAS calls (no copies)"]
+  V1 -.->|if 2 is not faster| V3
   V2 --> V3["3: fused residual + LayerNorm"]
-  V3 --> V4["4: Q, K, V projections on 3 streams"]
+  V3 --> V4["4: sliced Q, K, V projections on 3 streams"]
   V4 --> V5["5: whole pass replayed from a CUDA Graph"]
 ```
 
-The order of variants 2-5 is a plan, not a promise. If a change makes the
-pass slower, it still gets its row (an honest negative result), and the next
-variant is built on the faster of the two.
+If a change makes the pass slower, it still gets its row as a measured
+negative result. The table above fixes in advance which base each later
+variant uses in that case, so every row maps to one integer argument.
 
 **QKV without copies.** `linear_forward_cublas` computes `y = x W^T` with
 `W` stored as `[out_features, in_features]`. The rows of `qkv_w` for Q, K
 and V are three contiguous `C x C` blocks, so three calls with
 `d_W + i*C*C` write Q, K and V straight into their own buffers. The linear
 layer has no bias, so no bias slicing is needed. Risk: three small GEMMs
-(1024 x 256 x 256) may cost more than one larger GEMM plus three copies. The
-variant is measured, not assumed. If it loses, the fallback is an attention
-version that reads the packed `[rows, 3C]` buffer with a row stride of 3C,
-which is what the starter-kit README suggests. It would be declared in
-`project_ext.h`, so `project.h` still does not change.
+(M = 1024, N = 256, K = 256) may cost more than one larger GEMM plus three
+copies. If so, variant 2 is recorded as a negative result and variant 3
+builds on variant 1. There is no packed-buffer fallback (Alternative E):
+variant 4 needs the three separate calls anyway, because they are the
+independent work the streams overlap.
 
 **Streams and Graphs.** The legacy default stream serializes everything, so
 variant 4 uses non-blocking streams and events: the three projections run on
 three streams, and attention waits for all three through
-`cudaStreamWaitEvent`. cuBLAS is moved between streams with
-`cublasSetStream`. Variant 5 captures one forward pass with
+`cudaStreamWaitEvent`. Each stream gets its own cuBLAS handle, set once with
+`cublasSetStream`, so concurrent GEMMs do not share one handle's workspace.
+The timing events stay on the main stream, after the join. Variant 5 captures one forward pass with
 `cudaStreamBeginCapture` / `cudaStreamEndCapture` once, outside the timed
 region, then times `cudaGraphLaunch`. Capture and instantiation cost is
 measured and reported separately.
@@ -340,7 +378,8 @@ the compiler and the CUDA runtime, so it runs on the L4 as it is.
 Run protocol:
 
 *   Correctness first: `-DCHECK` build, all tests. Timing second: Release
-    build without `-DCHECK`, plus the `cudaGetLastError` guard.
+    build without `-DCHECK`, plus the NaN-fill and non-finite check from
+    `include/check_ext.h`.
 *   All runs go through OAR on `cluster='alakazam'`, with an exclusive node, so
     no other job shares the GPU.
 *   Each CSV row records: git SHA, node name, date, op, version or variant,
@@ -360,20 +399,22 @@ program, `bench/bench_kernels.cu`.**
 *   One shared timing routine serves all five ops: warm (R back-to-back
     launches, K repeats) and cold (L2 evicted by a 96 MB scratch write before
     each launch, K repeats). Output: one CSV row per (op, version, warm/cold).
-*   **Guard against input drift**, the main way this option fails: the bench
-    uses the tests' sizes and seed (`std::srand(1234)`, the same
-    `fill_random` ranges), and before timing it runs the CPU reference and
-    `check_tensor` once with the tests' tolerance. If the check fails, the
-    bench prints FAIL and writes no timing rows. A timing can then only exist
-    for an output that passed.
+*   **Correctness gate.** The bench uses the tests' sizes and seed
+    (`std::srand(1234)`, the same `fill_random` ranges). Before timing it
+    NaN-fills the output, launches once, and runs the same `check_ext.h`
+    check as the tests (synchronize, non-finite count, `check_tensor` at the
+    tests' tolerance) against the CPU reference. If the check fails, the bench
+    prints FAIL and writes no timing rows. A timing can then only exist for an
+    output that passed. The gate catches broken code, not copied sizes that
+    drift from the tests, so the bench also prints its sizes in every run.
 *   The starter-kit tests keep only the hardening edits and one `TEST` per
     version. Their own "ms/launch" line stays as the kit prints it.
 *   `block_forward` is not timed by the bench. Its own printed time, run K
     times as separate processes by `scripts/measure.sh`, gives the pipeline
     rows. Cold-L2 runs are not done for the pipeline: one pass moves more
     data through L2 than any single kernel, and the report states this.
-*   Options A (extend the tests) and C (scripts only) are recorded under
-    Alternatives Considered.
+*   The two rejected options, extending the tests and timing with scripts
+    only, are Alternatives H and I under Alternatives Considered.
 
 ### 6. Attribution flow
 
@@ -402,7 +443,8 @@ flowchart LR
 ```mermaid
 flowchart LR
   P0["PR 0: import kit, cluster scripts, re-measure ceilings"] --> P05["PR 0.5: harness hardening"]
-  P05 --> PH1["Phase 1: v1 of 5 kernels"]
+  P05 --> P06["PR 0.6: project_ext.h, stream launchers, bench"]
+  P06 --> PH1["Phase 1: v1 of 5 kernels"]
   PH1 --> PH3["Phase 3: v2+ of 5 kernels"]
   PH3 --> PH2["Phase 2: pipeline variants 1-5"]
   PH2 --> REP["Report"]
@@ -468,11 +510,11 @@ order of work does not change the grade.
     (declared in `project_ext.h`), and a second copy of each attention version
     that reads strided data. The three Q/K/V projections stay one piece of
     work, so streams have nothing independent to overlap.
-*   **Reason for Rejection**: Rejected by author (2026-12-04) as the first
-    choice: three sliced `linear_forward_cublas` calls need no new attention
-    code and create independent work for the streams variant. **Kept as the
-    fallback** if the sliced calls measure slower than one call plus three
-    copies (Technical Plan section 4).
+*   **Reason for Rejection**: Rejected by author (2026-12-04), including as a
+    fallback: it adds a second attention entry point and test only to rescue
+    one row, and it leaves the streams variant nothing to overlap. If the
+    sliced calls are slower, that is recorded as a negative result
+    (Technical Plan section 4).
 
 ### Alternative F: Overlap host-device copies with compute using streams
 
@@ -501,8 +543,9 @@ order of work does not change the grade.
 *   **Pros**: correctness and timing in one place per kernel; no new program.
 *   **Cons**: larger edits to graded test files; the timing code repeated in
     five files; harder merges from `upstream`.
-*   **Reason for Rejection**: Rejected by author (2026-12-04, decision D1) in
-    favour of the separate `bench/bench_kernels.cu`.
+*   **Reason for Rejection**: Rejected by author (2026-12-04, decision D1):
+    a separate `bench/bench_kernels.cu` keeps the graded test files close to
+    the kit and holds the timing code once instead of five times.
 
 ### Alternative I: Time with scripts only, using the tests' printed numbers (D1 option C)
 
@@ -510,15 +553,15 @@ order of work does not change the grade.
 *   **Cons**: warm L2 only, and each sample is already an average of 100
     launches, so cold-L2 numbers, which the brief made part of the measurement
     set, cannot be produced.
-*   **Reason for Rejection**: Rejected by author (2026-12-04, decision D1).
+*   **Reason for Rejection**: Rejected by author (2026-12-04, decision D1):
+    it cannot produce cold-L2 numbers, which are part of the measurement set.
 
 ### Alternative J: Full FlashAttention-2 as attention v2
 
 *   **Pros**: the best-known fused attention design; strong report material.
-*   **Cons**: at T = 128, HS = 64, fp32, one head's K and V (64 KB) barely
-    exceed the static shared-memory limit, and llm.c's tiled version lost to
-    its naive one at similar sizes. The full machinery is a lot of code for a
-    CUDA beginner to explain.
+*   **Cons**: llm.c's tiled version lost to its naive one at similar sizes,
+    and the full machinery (online softmax, Q tiles, dynamic shared memory) is
+    a large amount of code for a CUDA beginner to explain.
 *   **Reason for Rejection**: Rejected by author as the required v2: v2 is K/V
     tiling with masked tiles skipped, which the PDF requires. A FlashAttention-
     style version stays an optional extra if time allows.
@@ -543,22 +586,22 @@ order of work does not change the grade.
 
 --------------------------------------------------------------------------------
 
-### Additional Resources
+## Additional Resources
 
-*   [`concepts_brief.md`](concepts_brief.md) and
-    [`brainstorm_review_report.md`](brainstorm_review_report.md): decisions and
+*   [`concepts_brief.md`](../../concepts_brief.md) and
+    [`brainstorm_review_report.md`](../../brainstorm_review_report.md): decisions and
     the Goldfish review findings behind them.
-*   [`docs/ROADMAP.md`](docs/ROADMAP.md): lecture map (section 6) and the
+*   [`docs/ROADMAP.md`](../ROADMAP.md): lecture map (section 6) and the
     first PR template (section 7, replaced below).
-*   [`README.md`](README.md): L4 facts, measured baselines, OAR workflow,
+*   [`README.md`](../../README.md): L4 facts, measured baselines, OAR workflow,
     attribution policy.
-*   [`docs/research/prior-art.md`](docs/research/prior-art.md): llm.c and the
+*   [`docs/research/prior-art.md`](../research/prior-art.md): llm.c and the
     bibliography.
-*   Starter kit: `../prof-repo/compar2627_project2` (README, `include/`,
+*   Starter kit: `../prof-repo/compar2627_project2`, relative to the repository root (README, `include/`,
     `test/`, `src/assemble/block_forward.cu`).
-*   [`LOGS.md`](LOGS.md): the professor's reply on profiling (2026-12-04).
+*   [`LOGS.md`](../../LOGS.md): the professor's reply on profiling (2026-12-04).
 
-### Future Improvements
+## Future Improvements
 
 *   **FlashAttention-style attention** (online softmax, Q tiles, no score
     buffer) as attention v3+, if time allows.
@@ -600,7 +643,7 @@ needed for the grade.
 
 Every PR also appends a `LOGS.md` entry and, from PR 1 on, adds rows to
 `results/`. Each kernel PR is graded in the oral exam too, through its
-"What you must be able to explain" list.
+"Oral prep" section (PR template, item 34).
 
 ### Target Files to Create/Modify
 
@@ -705,38 +748,46 @@ exists with spreads.
 
 #### PR 0.5: harness hardening
 
-##### 10. `test/test_util.h` (Create)
+##### 10. `include/check_ext.h` (Create)
 
-*   **Type / Scope**: test helper (header only).
-*   **Proposed Changes**: two helpers used by every test:
+*   **Type / Scope**: header-only helpers, in `include/` so the tests,
+    `bench_kernels` and `block_forward` all reach it with the kit's existing
+    include path.
+*   **Proposed Changes**:
     *   `fill_nan_device(float* d, size_t n)`: `cudaMemset(d, 0xFF, n *
         sizeof(float))`.
     *   `count_nonfinite(const float* h, size_t n) -> size_t`: counts values
         where `!std::isfinite`.
+    *   `sync_ok() -> bool`: `cudaDeviceSynchronize()` and return whether it
+        gave `cudaSuccess` (catches errors raised while a kernel ran).
 
 ##### 11. `test/gelu_forward_test.cu`, `residual_forward_test.cu`, `layernorm_forward_test.cu`, `softmax_forward_test.cu`, `attention_forward_test.cu` (Modify)
 
 *   **Type / Scope**: Google Test harnesses.
 *   **Proposed Changes**, the same in all five:
     *   Before the checked launch: `fill_nan_device(d_out, N)`.
-    *   After copying back: `EXPECT_EQ(count_nonfinite(h_out, N), 0u)`, then
+    *   After the checked launch: `EXPECT_TRUE(sync_ok())`; after copying
+        back: `EXPECT_EQ(count_nonfinite(h_out, N), 0u)`, then
         `EXPECT_TRUE(check_tensor(...))` (adds the missing `EXPECT_TRUE` in
         the GELU test).
-    *   After the timed loop: `EXPECT_EQ(cudaGetLastError(), cudaSuccess)`,
-        so a failed launch fails the test even without `-DCHECK`.
+    *   No `cudaGetLastError()` after the timed loop: in a build without
+        `-DCHECK` the kit's launchers have already cleared the error. A
+        launch that failed is caught by the NaN fill and the non-finite count.
     *   Sizes, seed, tolerances and the "version N: X ms/launch" line stay
         unchanged.
 
 ##### 12. `src/assemble/block_forward.cu` (Modify, first edit)
 
 *   **Proposed Changes**: after the warm-up pass and its
-    `cudaDeviceSynchronize`, fill `b.resid2` with NaN; after the timed loop,
-    check `cudaGetLastError()` and exit with code 1 on error. Nothing else
-    changes in this PR.
+    `cudaDeviceSynchronize`, fill `b.resid2` with NaN (`fill_nan_device`).
+    After the timed loop: `sync_ok()`, copy back, and before the kit's
+    `check_tensor` count non-finite values; if `sync_ok()` fails or the
+    count is not 0, print FAIL and exit 1. Nothing else changes in this PR.
 
 **Proof for PR 0.5**: five "negative" runs, recorded in the PR, each must FAIL:
 empty stub (writes nothing); stub writing NaN; stub writing zeros; launch with
-2048 threads per block (in `bin-time`, without `-DCHECK`); and for
+2048 threads per block (in `bin-time`, without `-DCHECK`; it must FAIL
+through the non-finite count, and the PR shows that line of output); and for
 `block_forward`, a deliberately broken `gpu_forward` (for example skipping
 the last residual add) on the timed passes only. The breaking stubs are
 local-only and never committed. The starter kit's holes are not emailed to
@@ -752,9 +803,8 @@ are described in the report's extra page and in the PR.
     arguments as in `project.h` plus a trailing `cudaStream_t stream`:
     `gelu_forward_stream`, `residual_forward_stream`,
     `layernorm_forward_stream`, `softmax_forward_stream`,
-    `attention_forward_stream`. Later PRs add
-    `residual_layernorm_forward_stream` (PR 11) and, only if the fallback is
-    needed, `attention_packed_forward_stream` (PR 10).
+    `attention_forward_stream`. PR 11 adds
+    `residual_layernorm_forward_stream`.
 
 ##### 14. `src/project/*_forward.cu` (Modify, all five)
 
@@ -773,7 +823,8 @@ are described in the report's extra page and in the PR.
     *   Setup per op: the exact sizes, seed (`std::srand(1234)`) and
         `fill_random` ranges of the matching test file, written as one small
         function per op.
-    *   Correctness gate: run the CPU reference and the GPU launcher once,
+    *   Correctness gate: run the CPU reference; `fill_nan_device` the
+        output, run the GPU launcher once, then `sync_ok()` +
         `count_nonfinite` + `check_tensor` with the test's tolerance. On
         FAIL, print FAIL and exit 1 with no timing rows.
     *   Warm: K repeats of (event, R launches, event); sample = ms / R.
@@ -781,7 +832,7 @@ are described in the report's extra page and in the PR.
         event, 1 launch, event); sample = that launch's ms.
     *   Output: one CSV line per mode to stdout:
         `sha,node,date,op,version,mode,R,K,median_ms,min_ms,max_ms,bytes,gbps`,
-        where `gbps = bytes / median`, with `bytes` from the table below.
+        where `gbps = bytes / (median_ms * 1e6)`, with `bytes` from the table below.
     *   Also prints theoretical occupancy from
         `cudaOccupancyMaxActiveBlocksPerMultiprocessor` for the kernel and
         block size the version uses. Each `*_forward.cu` exposes this through
@@ -893,9 +944,12 @@ every v1.
     Key tiles entirely after the query tile's last row are skipped (causal
     mask). Scores for a query tile go to shared memory (32 x 128 x 4 B = 16 KB),
     then softmax per row, then the weighted sum with V tiles. Total static
-    shared memory under 48 KB, so no opt-in needed. Tile size 32 is the
-    starting point; the PR measures 16, 32, 64 and keeps the best, with the
-    table in the PR. Compared explicitly with llm.c's finding (tiled slower
+    shared memory is 32 KB at tile 32 and 16 KB at tile 16, both under the
+    48 KB static limit, so no opt-in is needed. The tile size is a
+    compile-time template parameter; the PR measures 16 and 32 and keeps the
+    faster as `case 2` (rule in Technical Plan section 4). Tile 64 is not
+    measured: it needs 16 + 16 + 32 = 64 KB, which only fits with dynamic
+    shared memory and `cudaFuncSetAttribute` (Future Improvements). Compared explicitly with llm.c's finding (tiled slower
     than naive) and explained on the L4.
 
 **Phase 3 gate (end of PR 8)**: every V2+ test PASSES; `results/kernels.csv`
@@ -910,7 +964,7 @@ number is what it is" paragraph, including flat or negative results.
     *   Parse an optional third argument `pipeline-variant` (default 0); usage
         line becomes `[version] [gpu|cpu] [pipeline-variant]`; `argc > 4` is
         an error.
-    *   A `struct Variant { int v_ln, v_attn, v_resid, v_gelu; bool
+    *   A `struct Variant { int base; int v_ln, v_attn, v_resid, v_gelu; bool
         qkv_sliced, fuse_resid_ln, streams, graph; const char* name; }` and a
         `static const Variant VARIANTS[]` table. Entry 0 means "use the
         `version` argument for every op, nothing else on".
@@ -926,12 +980,8 @@ number is what it is" paragraph, including flat or negative results.
 *   **Proposed Changes**: when `qkv_sliced`, replace the QKV GEMM and the
     three `cudaMemcpy2D` with three `linear_forward_cublas(cublas, b.q|b.k|b.v,
     b.ln1_out, d.qkv_w + i*C*C, ROWS, C, C)` calls. The `b.qkv` buffer is not
-    used in this path. If variant 2 is slower than variant 1, keep the row,
-    then implement the fallback: `attention_packed_forward_stream` in
-    `attention_forward.cu` (row stride 3C), declared in `project_ext.h`,
-    tested by a new `TEST(AttentionForward, Packed)` that packs the test's
-    q/k/v into one buffer; variant 2b uses it. Variants 3-5 build on the
-    faster of 2 and 2b.
+    used in this path. If variant 2 is not faster than variant 1 (rule in
+    Technical Plan section 4), keep the row and set variant 3's `base` to 1.
 
 ##### 29. PR 11: variant 3, fused residual + LayerNorm
 
@@ -947,14 +997,15 @@ number is what it is" paragraph, including flat or negative results.
 
 ##### 30. PR 12: variant 4, streams
 
-*   **Proposed Changes**: create three `cudaStreamNonBlocking` streams and
-    two events once in `run_gpu` (outside the timed region). Main stream s0
+*   **Proposed Changes**: create three `cudaStreamNonBlocking` streams, three
+    events and two extra cuBLAS handles (one handle per stream) once in
+    `run_gpu`, outside the timed region, and pass them to `gpu_forward`. Main stream s0
     records "ln1 done"; s1 and s2 wait on it; Q on s0, K on s1, V on s2, each
-    after `cublasSetStream`; s1 and s2 record events that s0 waits on before
+    on its own handle; s1 and s2 record events that s0 waits on before
     attention. All other ops on s0 via the `_stream` launchers. The timed
     region still starts and ends on s0 events, and after the loop
-    `cudaDeviceSynchronize`. Needs variant 2 (sliced QKV); if 2b won, the
-    variant records "no independent work" and is measured as a no-op control.
+    `cudaDeviceSynchronize`. Always uses the sliced QKV calls, even if
+    variant 2 lost on its own (Technical Plan section 4).
 
 ##### 31. PR 13: variant 5, CUDA Graph
 
@@ -1027,7 +1078,7 @@ as the kit's.
 *   **Compilation/Build**: `scripts/submit.sh all` on `cluster='alakazam'`;
     both `build-check` and `build-time` build with no warnings from our
     files.
-*   **Unit Tests**: every `bin-check/*_test` PASSES (all `VN`, `Packed`,
+*   **Unit Tests**: every `bin-check/*_test` PASSES (all `VN` and
     `FusedResidual` cases); PR 0.5's negative runs FAIL as listed.
 *   **End-to-end**: `bin-check/block_forward V gpu P` PASSES at 2e-2 for
     every variant; `block_forward 1 cpu` runs.
