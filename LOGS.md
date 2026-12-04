@@ -123,3 +123,4 @@ Newest entries at the bottom.
 **Surprises / open questions**
 * The cluster accepts only whole-node jobs (`'core' resource is not allowed`). All 8 alakazam nodes are held by other users' long jobs (walltimes of 100-1300 h), so a 20-minute job can wait about a day. This is a real schedule risk for every PR that needs the GPU.
 * Proof job 47702 (`all`, sha 1569729) is queued. Run `scripts/fetch.sh` once it ends.
+* Decision: no email about GPU access yet. Wait for job 47702. If the next job also waits about a day, send a short email asking for a course queue or a reserved node.
