@@ -111,3 +111,15 @@ Newest entries at the bottom.
 **Open**
 * Later the same session: Phase 1 now comes before PR 0.6 (graded work first), the doc lists 5 droppable extras, and the bench times the CPU reference (`mode = cpu`) for the per-kernel table.
 * Left for PR 0: the cluster scripts are underspecified (`submit.sh` working directory and quoting, CSVs never copied back, rsync `--delete` wipes build trees), and the `-DCMAKE_CUDA_ARCHITECTURES=89` fallback may be ineffective (unconfirmed).
+
+## Session 3 — 2026-12-04 — PR 0 (import kit, cluster scripts)
+
+**Decisions**
+* The starter kit is merged with its history (`git merge upstream/main --allow-unrelated-histories`). Our `README.md` is kept, and the kit's README moved to `docs/starter-kit-README.md`. Google Test is the kit's submodule, checked out on the laptop and synced to the node, because the node has no `.git`.
+* Cluster scripts: `submit.sh` queues a job and returns, and `fetch.sh` copies the results back later. The review's 3 script bugs are fixed: oarsub runs inside `scripts/oar.sh` (no quotes over ssh), the job runs from the repo folder, and `results/` plus the build trees survive `rsync --delete`.
+* `-DCMAKE_CUDA_ARCHITECTURES=89` is dropped from `build.sh`. The kit's CMake sets it as a normal variable, so the flag would have no effect, and auto-detection runs on the GPU node anyway.
+* Deferred: `measure.sh` moves to PR 4, where the Phase 1 gate first needs it. `try_nsys.sh` is cut (first item on the drop-if-late list).
+
+**Surprises / open questions**
+* The cluster accepts only whole-node jobs (`'core' resource is not allowed`). All 8 alakazam nodes are held by other users' long jobs (walltimes of 100-1300 h), so a 20-minute job can wait about a day. This is a real schedule risk for every PR that needs the GPU.
+* Proof job 47702 (`all`, sha 1569729) is queued. Run `scripts/fetch.sh` once it ends.
