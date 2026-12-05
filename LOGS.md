@@ -205,3 +205,13 @@ Newest entries at the bottom.
   * cold: v1 89.1 us -> v2 16.4 us [16.4, 17.4] ; **v3 13.3 us [12.3, 14.3]**
 * So: **v2 wins warm, v3 wins cold.** Hypothesis (no counters): v2 launches only 1024/8 = 128 blocks, while the GPU has 58 SMs x 6 = 348 block slots, so ~2/3 of the GPU is idle; that matters most when waiting on DRAM. v3 launches 1024 blocks (all slots full, many more loads in flight) but pays two block barriers per reduction, which dominate when the data is already in L2.
 * Choice for the pipeline (Phase 2 variant 1): the pipeline runs warm (data from the previous op is in L2), so v2. Possible v4 idea (not planned): warp per row with smaller blocks (e.g. 64 threads = 2 rows) to fill all SMs.
+
+## Session 4 (cont.) — 2026-12-05 — PR 7 (softmax v2, v3)
+
+* v2: one warp per row (4 values per lane at C = 128), row in registers, warp-shuffle max and sum. v3: online softmax (Milakov & Gimelshein 2018, "Online normalizer calculation for softmax"): one reduce pass with running (max, sum), warp merge of (m, s) pairs, then a write pass that re-reads the input. Written from the paper's idea.
+* Job 47730 ([output](docs/env/pr7-job-47730.txt)): V1, V2, V3 PASS (max diff 1.5e-8, 4.1e-8, 3.7e-8). SASS: v2 and v3 10 SHFL each.
+* Bench, median [min, max]:
+  * warm: v1 91.1 us -> **v2 4.1 us [4.0, 4.1]** (22x) ; v3 5.5 us [5.4, 5.5]
+  * cold: v1 101.4 us -> v2 17.4 us [16.4, 18.4] ; v3 18.1 us [17.4, 19.5] (not different from v2 by the min/median rule)
+* v2 cold = 241 GB/s, about the DRAM ceiling (232; the write-in-L2 caveat from PR 0.6 applies). So softmax v2 is memory-bound and close to the limit.
+* Why online (v3) loses here: its advantage is one fewer read pass when the row does **not** fit in registers. At C = 128 the row fits (4 floats per lane), so v2 already reads once. v3 reads twice and does ~3 expf per value (rescale + term + final) instead of 1. Expected; it would matter for long rows or inside a fused attention kernel (the FlashAttention idea).
