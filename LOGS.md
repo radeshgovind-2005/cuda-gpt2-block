@@ -135,4 +135,4 @@ Newest entries at the bottom.
 
 **Decisions**
 * README updated: measured baselines with spread, the scripts workflow (section 3.3), the real layout.
-* The wait was ~6 h, not a day, so still no email about GPU access.
+* Queue wait: submitted 2026-12-04 20:55, started 10:48 (about 14 h), ran 1.5 min. Still no email; send one if waits like this block a PR.
