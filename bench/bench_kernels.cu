@@ -216,8 +216,16 @@ int main(int argc, char** argv) {
     const bool synced = sync_ok();
     cudaMemcpy(h_out.data(), op.d_out, op.n_out * sizeof(float), cudaMemcpyDeviceToHost);
     const size_t bad = count_nonfinite(h_out.data(), op.n_out);
+    // check_tensor prints its PASS/FAIL line to stdout; send it to stderr so
+    // stdout stays pure CSV.
+    std::fflush(stdout);
+    const int saved_stdout = dup(1);
+    dup2(2, 1);
     const bool ok = synced && bad == 0 &&
         check_tensor(h_out.data(), op.h_ref.data(), static_cast<int>(op.n_out), op.tol, name.c_str());
+    std::fflush(stdout);
+    dup2(saved_stdout, 1);
+    close(saved_stdout);
     if (!ok) {
         std::fprintf(stderr, "FAIL: %s v%d did not pass the gate (sync %s, %zu non-finite); no rows written\n",
                      name.c_str(), version, synced ? "ok" : "error", bad);
