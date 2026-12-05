@@ -186,3 +186,12 @@ Newest entries at the bottom.
   * Cold GELU (264 GB/s) and residual (251 GB/s) are above the 232 GB/s DRAM ceiling. Likely reason: the output writes land in L2 and reach DRAM after the timer stops. The report must say "cold" is an upper bound for write-heavy small kernels.
   * Warm residual (1926 GB/s) is above the warm copy (1511 GB/s): 2 reads per write vs copy's 1:1. Not investigated further.
   * The `-dirty` sha on job 47722: uncommitted results files at sync time; code was at ac4538b.
+
+## Session 4 (cont.) — 2026-12-05 — PR 5 (GELU v2, residual v2)
+
+* v2 for both: float4 loads/stores, grid-stride loop (grid = SMs x resident blocks, capped by the work), scalar tail for N % 4, alignment assert in -DCHECK builds. Standard CUDA technique (NVIDIA "CUDA Pro Tip: Increase Performance with Vectorized Memory Access" and "grid-stride loops"); written from the idea, not copied.
+* Job 47724 ([output](docs/env/pr5-job-47724.txt)): V1 and V2 PASS for both. SASS: v2 kernels use LDG.E.128 / STG.E.128, v1 do not.
+* Bench (warm, median [min,max]): GELU v1 7.1 us [7.1, 7.3] -> v2 6.0 us [6.0, 6.2]: **faster** (v2 median < v1 min). Residual v1 6.5 us [6.5, 6.7] -> v2 6.9 us [6.9, 7.1]: **slower**, a negative result. Cold: GELU 31.7 -> 29.7 us, residual 50.2 -> 51.2 us.
+* Why (hypotheses, not measured: no counters): GELU does real math (tanhf), so fewer load instructions and fewer threads with more work each help. Residual is pure memory traffic already at L2 speed; v2's 348 blocks give fewer independent loads in flight than v1's 4096 blocks, and the extra registers (34 vs 12) do not buy anything. Matches the design's prediction: "small or no gain warm".
+* The test's N = 2^20 is a multiple of 4, so the tail loop is never run by the tests. Known gap.
+* Fix: `negatives.sh` now runs only the V1 test, because its broken GELU file has no v2 (job 47725: 0 mismatches).
