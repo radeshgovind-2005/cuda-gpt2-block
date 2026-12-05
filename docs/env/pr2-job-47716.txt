@@ -1,0 +1,102 @@
+### node alakazam-06  sha 1dae66d  date 2026-12-05T17:38:21+00:00  mode test
+GPU 0: NVIDIA L4 (UUID: GPU-77008dad-f91e-56d6-31ff-297474632f25)
+built bin-check
+built bin-time
+### bin-check/attention_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from AttentionForward
+[ RUN      ] AttentionForward.V1
+/home/cp31/cuda-gpt2-block/test/attention_forward_test.cu:42: Failure
+Expected equality of these values:
+  count_nonfinite(h_out, N)
+    Which is: 262144
+  0u
+    Which is: 0
+
+[attention_forward] PASS  (max abs diff = 0 at index 0, tol = 0.001)
+version 1: 0.0017 ms/launch (avg over 20)
+[  FAILED  ] AttentionForward.V1 (282 ms)
+[----------] 1 test from AttentionForward (282 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (282 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] AttentionForward.V1
+
+ 1 FAILED TEST
+### exit 1
+### bin-check/gelu_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from Gelu
+[ RUN      ] Gelu.V1
+[gelu_forward] PASS  (max abs diff = 2.38419e-07 at index 703, tol = 0.001)
+version 1: 0.0071 ms/launch (avg over 100)
+[       OK ] Gelu.V1 (195 ms)
+[----------] 1 test from Gelu (195 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (195 ms total)
+[  PASSED  ] 1 test.
+### exit 0
+### bin-check/layernorm_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from LayernormForward
+[ RUN      ] LayernormForward.V1
+[layernorm_forward] PASS  (max abs diff = 7.15256e-07 at index 61308, tol = 0.001)
+version 1: 0.0798 ms/launch (avg over 100)
+[       OK ] LayernormForward.V1 (174 ms)
+[----------] 1 test from LayernormForward (174 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (174 ms total)
+[  PASSED  ] 1 test.
+### exit 0
+### bin-check/residual_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from ResidualForward
+[ RUN      ] ResidualForward.V1
+[residual_forward] PASS  (max abs diff = 0 at index 0, tol = 0.0001)
+version 1: 0.0065 ms/launch (avg over 100)
+[       OK ] ResidualForward.V1 (180 ms)
+[----------] 1 test from ResidualForward (180 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (180 ms total)
+[  PASSED  ] 1 test.
+### exit 0
+### bin-check/softmax_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from SoftmaxForward
+[ RUN      ] SoftmaxForward.V1
+/home/cp31/cuda-gpt2-block/test/softmax_forward_test.cu:32: Failure
+Expected equality of these values:
+  count_nonfinite(h_out, N)
+    Which is: 524288
+  0u
+    Which is: 0
+
+[softmax_forward] PASS  (max abs diff = 0 at index 0, tol = 0.001)
+version 1: 0.0015 ms/launch (avg over 50)
+[  FAILED  ] SoftmaxForward.V1 (171 ms)
+[----------] 1 test from SoftmaxForward (171 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (171 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] SoftmaxForward.V1
+
+ 1 FAILED TEST
+### exit 1
+### job done, status 1

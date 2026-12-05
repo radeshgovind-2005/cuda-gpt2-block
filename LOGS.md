@@ -154,3 +154,8 @@ Newest entries at the bottom.
 * Both kernels: one thread per element, block 256, bounds guard. GELU copies the CPU reference's tanh formula and constants. Written from the CUDA basics (index = blockIdx * blockDim + threadIdx); nothing taken from llm.c.
 * Job 47715 ([output](docs/env/pr1-job-47715.txt)): GELU PASS (max diff 2.4e-7), residual PASS (max diff 0). The other 3 still FAIL (stubs).
 * Test timings (bin-check, warm L2, average of 100): GELU 7.1 us, residual 6.5 us. Not report numbers: the bench (PR 0.6) re-measures them with median/min/max.
+
+## Session 4 (cont.) — 2026-12-05 — PR 2 (LayerNorm v1)
+
+* One thread per row, same three passes and order as the CPU reference (mean, two-pass variance, normalize). Block 128 as the kit ships (the design said 256; kept the kit's value, Phase 3 sweeps sizes).
+* Job 47716 ([output](docs/env/pr2-job-47716.txt)): PASS, max diff 7.2e-7. Time 79.8 us (test average, warm L2): ~11x slower than GELU on a quarter of the data. Expected reasons: only 1024 threads on a GPU that holds ~89k, and uncoalesced loads (a warp touches 32 rows). This is v2's target.
