@@ -1,0 +1,133 @@
+### node alakazam-06  sha 1569729  date 2026-12-05T10:48:12+00:00  mode all
+GPU 0: NVIDIA L4 (UUID: GPU-77008dad-f91e-56d6-31ff-297474632f25)
+built bin-check
+built bin-time
+### bin-check/attention_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from AttentionForward
+[ RUN      ] AttentionForward.V1
+[attention_forward] FAIL  (max abs diff = 0.999013 at index 131105, tol = 0.001)
+/home/cp31/cuda-gpt2-block/test/attention_forward_test.cu:40: Failure
+Value of: check_tensor(h_out, h_ref, N, 1e-3f, "attention_forward")
+  Actual: false
+Expected: true
+
+version 1: 0.0017 ms/launch (avg over 20)
+[  FAILED  ] AttentionForward.V1 (268 ms)
+[----------] 1 test from AttentionForward (268 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (268 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] AttentionForward.V1
+
+ 1 FAILED TEST
+### exit 1
+### bin-check/gelu_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from Gelu
+[ RUN      ] Gelu.V1
+[gelu_forward] FAIL  (max abs diff = 2.99635 at index 1023822, tol = 0.001)
+version 1: 0.0038 ms/launch (avg over 100)
+[       OK ] Gelu.V1 (199 ms)
+[----------] 1 test from Gelu (199 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (199 ms total)
+[  PASSED  ] 1 test.
+### exit 0
+### bin-check/layernorm_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from LayernormForward
+[ RUN      ] LayernormForward.V1
+[layernorm_forward] FAIL  (max abs diff = 3.23717 at index 65896, tol = 0.001)
+/home/cp31/cuda-gpt2-block/test/layernorm_forward_test.cu:38: Failure
+Value of: check_tensor(h_out, h_ref, N, 1e-3f, "layernorm_forward")
+  Actual: false
+Expected: true
+
+version 1: 0.0016 ms/launch (avg over 100)
+[  FAILED  ] LayernormForward.V1 (166 ms)
+[----------] 1 test from LayernormForward (166 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (166 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] LayernormForward.V1
+
+ 1 FAILED TEST
+### exit 1
+### bin-check/residual_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from ResidualForward
+[ RUN      ] ResidualForward.V1
+[residual_forward] FAIL  (max abs diff = 3.99717 at index 1030681, tol = 0.0001)
+/home/cp31/cuda-gpt2-block/test/residual_forward_test.cu:31: Failure
+Value of: check_tensor(h_out, h_ref, N, 1e-4f, "residual_forward")
+  Actual: false
+Expected: true
+
+version 1: 0.0037 ms/launch (avg over 100)
+[  FAILED  ] ResidualForward.V1 (182 ms)
+[----------] 1 test from ResidualForward (182 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (182 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] ResidualForward.V1
+
+ 1 FAILED TEST
+### exit 1
+### bin-check/softmax_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from SoftmaxForward
+[ RUN      ] SoftmaxForward.V1
+[softmax_forward] FAIL  (max abs diff = 0.0696365 at index 512831, tol = 0.001)
+/home/cp31/cuda-gpt2-block/test/softmax_forward_test.cu:30: Failure
+Value of: check_tensor(h_out, h_ref, N, 1e-3f, "softmax_forward")
+  Actual: false
+Expected: true
+
+version 1: 0.0016 ms/launch (avg over 50)
+[  FAILED  ] SoftmaxForward.V1 (170 ms)
+[----------] 1 test from SoftmaxForward (170 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (170 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] SoftmaxForward.V1
+
+ 1 FAILED TEST
+### exit 1
+### bin-check/block_forward 1 gpu
+GPU (version 1): 0.1757 ms/forward pass (avg over 10)
+[block_forward (end-to-end)] FAIL  (max abs diff = 6.95379 at index 95116, tol = 0.02)
+### exit 1
+### bin-time/block_forward 1 gpu
+GPU (version 1): 0.1755 ms/forward pass (avg over 10)
+[block_forward (end-to-end)] FAIL  (max abs diff = 6.95379 at index 95116, tol = 0.02)
+### exit 1
+### bin-time/block_forward 1 cpu
+CPU: 600.8594 ms/forward pass
+### exit 0
+### bin-time/ceilings 1569729 results/ceilings.csv
+dram_copy     231.998 GB/s  [min 231.715, max 232.165]
+l2_copy      1457.392 GB/s  [min 1455.062, max 1502.568]
+launch          1.416 us  [min 1.414, max 1.417]
+evict_write     0.417 ms  [min 0.415, max 0.421]
+### exit 0
+### job done, status 1
