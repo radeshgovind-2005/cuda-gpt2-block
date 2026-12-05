@@ -65,7 +65,10 @@ check_case block2048 check FAIL 2048 "$CORRECT"
 cp gelu.orig src/project/gelu_forward.cu
 last='    residual_forward(version, b.resid2, b.resid1, b.ffn2_out, ROWS * C);'
 grep -qF "$last" src/assemble/block_forward.cu || { echo "### block case: anchor line not found"; fails=1; }
-sed -i "s|^$last$|    { static int pass = 0; if (pass++ == 0) residual_forward(version, b.resid2, b.resid1, b.ffn2_out, ROWS * C); }|" src/assemble/block_forward.cu
+broken='    { static int pass = 0; if (pass++ == 0) residual_forward(version, b.resid2, b.resid1, b.ffn2_out, ROWS * C); }'
+# Plain-text replace (no regex, so "*" in the line is literal).
+awk -v a="$last" -v b="$broken" '$0 == a { print b; next } { print }' src/assemble/block_forward.cu > bf.tmp && mv bf.tmp src/assemble/block_forward.cu
+grep -qF "$broken" src/assemble/block_forward.cu || { echo "### block case: edit not applied"; fails=1; }
 if cmake --build build-time --target block_forward > neg-block.log 2>&1; then
   echo "### case block_skip_last_residual (bin-time)"
   ./bin/block_forward 1 gpu
