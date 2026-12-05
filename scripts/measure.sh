@@ -1,7 +1,8 @@
 #!/bin/bash
 # Run on the node (job.sh measure). Times block_forward K=11 times, each run a
 # separate process, and appends median/min/max to results/pipeline.csv.
-# The kernel part (bench_kernels -> results/kernels.csv) comes with PR 0.6.
+# Then runs bench_kernels for every op at every version in VERSIONS and
+# appends its CSV rows to results/kernels.csv, plus the copy calibration.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 K=11
@@ -25,3 +26,16 @@ measure() {
 
 measure 1 gpu
 measure 1 cpu
+
+# Kernels. Versions per op; Phase 3 PRs add theirs here.
+kcsv=results/kernels.csv
+[ -s "$kcsv" ] || echo "sha,node,date,op,version,mode,R,K,median_ms,min_ms,max_ms,bytes,gbps" > "$kcsv"
+declare -A VERSIONS=( [gelu]="1" [residual]="1" [layernorm]="1" [softmax]="1" [attention]="1" )
+for op in gelu residual layernorm softmax attention; do
+  for v in ${VERSIONS[$op]}; do
+    bin-time/bench_kernels "$op" "$v" all | tee -a "$kcsv"
+  done
+done
+# Calibration: must match results/ceilings.csv (dram_copy, l2_copy).
+bin-time/bench_kernels copy 0 cold | tee -a "$kcsv"
+bin-time/bench_kernels copy 0 warm 11 1000 | tee -a "$kcsv"

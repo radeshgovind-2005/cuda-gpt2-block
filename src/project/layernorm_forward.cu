@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <iostream>
 #include "project.h"
+#include "project_ext.h"
 
 __global__ static void layernorm_forward_kernel(float* out, const float* inp,
                                            const float* weight, const float* bias,
@@ -37,23 +38,42 @@ __global__ static void layernorm_forward_kernel(float* out, const float* inp,
         y[c] = (x[c] - mean) * rstd * weight[c] + bias[c];
 }
 
+// Launch settings per version, in one place: the launcher and
+// layernorm_kernel_info (used by the bench for occupancy) both read them.
+static constexpr int V1_BLOCK = 128;
 
+[[noreturn]] static void unknown_version(int version) {
+    std::cerr << "layernorm_forward: unknown version " << version << std::endl;
+    std::exit(1);
+}
 
-void layernorm_forward(const int version, float* d_out, const float* d_inp,
-                        const float* d_weight, const float* d_bias,
-                        const int rows, const int C, const float eps) {
+void layernorm_forward_stream(const int version, float* d_out, const float* d_inp,
+                               const float* d_weight, const float* d_bias,
+                               const int rows, const int C, const float eps,
+                        cudaStream_t stream) {
     switch (version) {
         case 1: {
-            int block = 128;
-            int grid = (rows + block - 1) / block;
-            layernorm_forward_kernel<<<grid, block>>>(d_out, d_inp, d_weight, d_bias, rows, C, eps);
+            const int block = V1_BLOCK;
+            const int grid = (rows + block - 1) / block;
+            layernorm_forward_kernel<<<grid, block, 0, stream>>>(d_out, d_inp, d_weight, d_bias, rows, C, eps);
             break;
         }
-
         default:
-            std::cerr << "Unknown version number " << version << std::endl;
-            std::exit(1);
+            unknown_version(version);
     }
     CUDA_CHECK(cudaGetLastError());
 }
 
+// The required launcher (project.h): unchanged signature, default stream.
+void layernorm_forward(const int version, float* d_out, const float* d_inp,
+                        const float* d_weight, const float* d_bias,
+                        const int rows, const int C, const float eps) {
+    layernorm_forward_stream(version, d_out, d_inp, d_weight, d_bias, rows, C, eps, 0);
+}
+
+void layernorm_kernel_info(int version, const void** func, int* block, size_t* smem) {
+    switch (version) {
+        case 1: *func = reinterpret_cast<const void*>(layernorm_forward_kernel); *block = V1_BLOCK; *smem = 0; return;
+        default: unknown_version(version);
+    }
+}

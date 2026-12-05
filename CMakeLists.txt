@@ -81,3 +81,21 @@ if(UNIX)
 endif()
 target_link_libraries(block_forward PRIVATE CUDA::cublas)
 set_target_properties(block_forward PROPERTIES EXCLUDE_FROM_ALL TRUE)
+
+##############################################################
+# Kernel benchmark (added in PR 0.6, not part of the starter kit)
+##############################################################
+add_executable(bench_kernels
+        bench/bench_kernels.cu
+        src/reference/reference.cpp
+        src/common/rng.cpp
+        src/common/check_tensor.cpp
+        ${KERNEL_SRCS}
+)
+set_target_properties(bench_kernels PROPERTIES EXCLUDE_FROM_ALL TRUE)
+
+# Optional: print registers / shared memory / spills per kernel.
+option(PTXAS_VERBOSE "pass -Xptxas -v to nvcc" OFF)
+if(PTXAS_VERBOSE)
+    set(CMAKE_CUDA_FLAGS "${CMAKE_CUDA_FLAGS} -Xptxas -v")
+endif()

@@ -1,0 +1,21 @@
+### node alakazam-05  sha 58fdf58-dirty  date 2026-12-05T18:15:05+00:00  mode sass
+GPU 0: NVIDIA L4 (UUID: GPU-218e54c7-26c6-18f7-76cf-2b0976a55185)
+built bin-check
+built bin-time
+### sass check (v1 kernels: expect some LDG.E = global loads, 0 float4 loads, 0 shuffles)
+gelu_forward_kernel: 1 x LDG.E
+gelu_forward_kernel: 0 x LDG.E.128
+gelu_forward_kernel: 0 x SHFL
+residual_forward_kernel: 2 x LDG.E
+residual_forward_kernel: 0 x LDG.E.128
+residual_forward_kernel: 0 x SHFL
+layernorm_forward_kernel: 145 x LDG.E
+layernorm_forward_kernel: 0 x LDG.E.128
+layernorm_forward_kernel: 0 x SHFL
+softmax_forward_kernel: 40 x LDG.E
+softmax_forward_kernel: 0 x LDG.E.128
+softmax_forward_kernel: 0 x SHFL
+attention_forward_kernel: 93 x LDG.E
+attention_forward_kernel: 0 x LDG.E.128
+attention_forward_kernel: 0 x SHFL
+### job done, status 0

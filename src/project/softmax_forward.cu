@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <iostream>
 #include "project.h"
+#include "project_ext.h"
 
 
 // v1: one thread per row (rows = B*NH*T = 4096, C = T = 128). Same three
@@ -33,18 +34,38 @@ __global__ static void softmax_forward_kernel(float* out, const float* inp, int 
     for (int c = 0; c < C; c++) y[c] /= sum;
 }
 
-void softmax_forward(const int version, float* d_out, const float* d_inp, const int rows, const int C) {
+// Launch settings per version, in one place: the launcher and
+// softmax_kernel_info (used by the bench for occupancy) both read them.
+static constexpr int V1_BLOCK = 128;
+
+[[noreturn]] static void unknown_version(int version) {
+    std::cerr << "softmax_forward: unknown version " << version << std::endl;
+    std::exit(1);
+}
+
+void softmax_forward_stream(const int version, float* d_out, const float* d_inp, const int rows, const int C,
+                        cudaStream_t stream) {
     switch (version) {
         case 1: {
-            int block = 128;
-            int grid = (rows + block - 1) / block;
-            softmax_forward_kernel<<<grid, block>>>(d_out, d_inp, rows, C);
+            const int block = V1_BLOCK;
+            const int grid = (rows + block - 1) / block;
+            softmax_forward_kernel<<<grid, block, 0, stream>>>(d_out, d_inp, rows, C);
             break;
         }
-
         default:
-            std::cerr << "Unknown version number " << version << std::endl;
-            std::exit(1);
+            unknown_version(version);
     }
     CUDA_CHECK(cudaGetLastError());
+}
+
+// The required launcher (project.h): unchanged signature, default stream.
+void softmax_forward(const int version, float* d_out, const float* d_inp, const int rows, const int C) {
+    softmax_forward_stream(version, d_out, d_inp, rows, C, 0);
+}
+
+void softmax_kernel_info(int version, const void** func, int* block, size_t* smem) {
+    switch (version) {
+        case 1: *func = reinterpret_cast<const void*>(softmax_forward_kernel); *block = V1_BLOCK; *smem = 0; return;
+        default: unknown_version(version);
+    }
 }
