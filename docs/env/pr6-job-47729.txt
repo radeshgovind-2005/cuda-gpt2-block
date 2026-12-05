@@ -1,0 +1,336 @@
+### node alakazam-05  sha 7497d61  date 2026-12-05T20:13:23+00:00  mode all
+GPU 0: NVIDIA L4 (UUID: GPU-218e54c7-26c6-18f7-76cf-2b0976a55185)
+built bin-check
+built bin-time
+### bin-check/attention_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from AttentionForward
+[ RUN      ] AttentionForward.V1
+[attention_forward] PASS  (max abs diff = 1.78814e-07 at index 67089, tol = 0.001)
+version 1: 0.4938 ms/launch (avg over 20)
+[       OK ] AttentionForward.V1 (299 ms)
+[----------] 1 test from AttentionForward (299 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (299 ms total)
+[  PASSED  ] 1 test.
+### exit 0
+### bin-check/gelu_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 2 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 2 tests from Gelu
+[ RUN      ] Gelu.V1
+[gelu_forward] PASS  (max abs diff = 2.38419e-07 at index 703, tol = 0.001)
+version 1: 0.0071 ms/launch (avg over 100)
+[       OK ] Gelu.V1 (201 ms)
+[ RUN      ] Gelu.V2
+[gelu_forward] PASS  (max abs diff = 2.38419e-07 at index 703, tol = 0.001)
+version 2: 0.0060 ms/launch (avg over 100)
+[       OK ] Gelu.V2 (31 ms)
+[----------] 2 tests from Gelu (232 ms total)
+
+[----------] Global test environment tear-down
+[==========] 2 tests from 1 test suite ran. (233 ms total)
+[  PASSED  ] 2 tests.
+### exit 0
+### bin-check/layernorm_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 3 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 3 tests from LayernormForward
+[ RUN      ] LayernormForward.V1
+[layernorm_forward] PASS  (max abs diff = 7.15256e-07 at index 61308, tol = 0.001)
+version 1: 0.0799 ms/launch (avg over 100)
+[       OK ] LayernormForward.V1 (182 ms)
+[ RUN      ] LayernormForward.V2
+[layernorm_forward] PASS  (max abs diff = 1.19209e-06 at index 106992, tol = 0.001)
+version 2: 0.0038 ms/launch (avg over 100)
+[       OK ] LayernormForward.V2 (3 ms)
+[ RUN      ] LayernormForward.V3
+[layernorm_forward] PASS  (max abs diff = 1.43051e-06 at index 235323, tol = 0.001)
+version 3: 0.0058 ms/launch (avg over 100)
+[       OK ] LayernormForward.V3 (3 ms)
+[----------] 3 tests from LayernormForward (189 ms total)
+
+[----------] Global test environment tear-down
+[==========] 3 tests from 1 test suite ran. (189 ms total)
+[  PASSED  ] 3 tests.
+### exit 0
+### bin-check/residual_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 2 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 2 tests from ResidualForward
+[ RUN      ] ResidualForward.V1
+[residual_forward] PASS  (max abs diff = 0 at index 0, tol = 0.0001)
+version 1: 0.0066 ms/launch (avg over 100)
+[       OK ] ResidualForward.V1 (189 ms)
+[ RUN      ] ResidualForward.V2
+[residual_forward] PASS  (max abs diff = 0 at index 0, tol = 0.0001)
+version 2: 0.0069 ms/launch (avg over 100)
+[       OK ] ResidualForward.V2 (18 ms)
+[----------] 2 tests from ResidualForward (208 ms total)
+
+[----------] Global test environment tear-down
+[==========] 2 tests from 1 test suite ran. (208 ms total)
+[  PASSED  ] 2 tests.
+### exit 0
+### bin-check/softmax_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from SoftmaxForward
+[ RUN      ] SoftmaxForward.V1
+[softmax_forward] PASS  (max abs diff = 1.49012e-08 at index 226229, tol = 0.001)
+version 1: 0.0911 ms/launch (avg over 50)
+[       OK ] SoftmaxForward.V1 (184 ms)
+[----------] 1 test from SoftmaxForward (184 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (184 ms total)
+[  PASSED  ] 1 test.
+### exit 0
+### bin-check/block_forward 1 gpu
+GPU (version 1): 0.8496 ms/forward pass (avg over 10)
+[block_forward (end-to-end)] PASS  (max abs diff = 8.10623e-06 at index 68630, tol = 0.02)
+### exit 0
+### bin-time/block_forward 1 gpu
+GPU (version 1): 0.8490 ms/forward pass (avg over 10)
+[block_forward (end-to-end)] PASS  (max abs diff = 8.10623e-06 at index 68630, tol = 0.02)
+### exit 0
+### bin-time/block_forward 1 cpu
+CPU: 594.6840 ms/forward pass
+### exit 0
+### bin-time/ceilings 7497d61 results/ceilings.csv
+dram_copy     232.222 GB/s  [min 231.755, max 232.516]
+l2_copy      1453.199 GB/s  [min 1450.682, max 1493.256]
+launch          1.620 us  [min 1.618, max 1.623]
+evict_write     0.419 ms  [min 0.413, max 0.425]
+### exit 0
+### scripts/negatives.sh
+### case correct (bin-check, block 256)
+[       OK ] Gelu.V1 (255 ms)
+[  PASSED  ] 1 test.
+### case correct: expect PASS, got PASS
+### case empty (bin-time, block 256)
+/tmp/neg.SBi8V1/test/gelu_forward_test.cu:31: Failure
+  count_nonfinite(h_out, N)
+    Which is: 1048576
+    Which is: 0
+[  FAILED  ] Gelu.V1 (267 ms)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] Gelu.V1
+ 1 FAILED TEST
+### case empty: expect FAIL, got FAIL
+### case nan (bin-time, block 256)
+/tmp/neg.SBi8V1/test/gelu_forward_test.cu:31: Failure
+  count_nonfinite(h_out, N)
+    Which is: 1048576
+    Which is: 0
+[  FAILED  ] Gelu.V1 (197 ms)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] Gelu.V1
+ 1 FAILED TEST
+### case nan: expect FAIL, got FAIL
+### case zeros (bin-time, block 256)
+[gelu_forward] FAIL  (max abs diff = 2.99635 at index 1023822, tol = 0.001)
+/tmp/neg.SBi8V1/test/gelu_forward_test.cu:32: Failure
+Value of: check_tensor(h_out, h_ref, N, 1e-3f, "gelu_forward")
+  Actual: false
+[  FAILED  ] Gelu.V1 (197 ms)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] Gelu.V1
+ 1 FAILED TEST
+### case zeros: expect FAIL, got FAIL
+### case block2048 (bin-time, block 2048)
+/tmp/neg.SBi8V1/test/gelu_forward_test.cu:31: Failure
+  count_nonfinite(h_out, N)
+    Which is: 1048576
+    Which is: 0
+[  FAILED  ] Gelu.V1 (206 ms)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] Gelu.V1
+ 1 FAILED TEST
+### case block2048: expect FAIL, got FAIL
+### case block2048 (bin-check, block 2048)
+### case block2048: expect FAIL, got FAIL
+### case block_skip_last_residual (bin-time)
+GPU (version 1): 0.8472 ms/forward pass (avg over 10)
+[block_forward (end-to-end)] FAIL  (262144 non-finite values in the output)
+### case block_skip_last_residual: expect FAIL, got FAIL
+### negatives done, mismatches: 0
+### exit 0
+### scripts/measure.sh
+block_forward 1 gpu: median,min,max ms = 0.8496,0.8481,0.8499  (K=11)
+block_forward 1 cpu: median,min,max ms = 602.6876,594.1738,603.6133  (K=11)
+7497d61,alakazam-05,2026-12-05T20:15:11,gelu,1,cpu,1,11,20.087490,20.075310,20.107620,8388608,0.42
+7497d61,alakazam-05,2026-12-05T20:15:11,gelu,1,warm,100,11,0.007035,0.007022,0.007257,8388608,1192.43
+7497d61,alakazam-05,2026-12-05T20:15:11,gelu,1,cold,1,11,0.031744,0.030720,0.033984,8388608,264.26
+7497d61,alakazam-05,2026-12-05T20:15:11,gelu,2,cpu,1,11,20.057660,20.047259,20.074530,8388608,0.42
+7497d61,alakazam-05,2026-12-05T20:15:11,gelu,2,warm,100,11,0.005948,0.005908,0.006165,8388608,1410.44
+7497d61,alakazam-05,2026-12-05T20:15:11,gelu,2,cold,1,11,0.029696,0.028672,0.032768,8388608,282.48
+7497d61,alakazam-05,2026-12-05T20:15:12,residual,1,cpu,1,11,0.155301,0.152811,0.235541,12582912,81.02
+7497d61,alakazam-05,2026-12-05T20:15:12,residual,1,warm,100,11,0.006502,0.006492,0.006699,12582912,1935.12
+7497d61,alakazam-05,2026-12-05T20:15:12,residual,1,cold,1,11,0.049152,0.047104,0.050176,12582912,256.00
+7497d61,alakazam-05,2026-12-05T20:15:12,residual,2,cpu,1,11,0.147871,0.146651,0.254201,12582912,85.09
+7497d61,alakazam-05,2026-12-05T20:15:12,residual,2,warm,100,11,0.006871,0.006862,0.007059,12582912,1831.30
+7497d61,alakazam-05,2026-12-05T20:15:12,residual,2,cold,1,11,0.051200,0.050176,0.052224,12582912,245.76
+7497d61,alakazam-05,2026-12-05T20:15:12,layernorm,1,cpu,1,11,0.469802,0.469733,0.485862,2099200,4.47
+7497d61,alakazam-05,2026-12-05T20:15:12,layernorm,1,warm,100,11,0.079891,0.079852,0.079921,2099200,26.28
+7497d61,alakazam-05,2026-12-05T20:15:12,layernorm,1,cold,1,11,0.089088,0.087040,0.090112,2099200,23.56
+7497d61,alakazam-05,2026-12-05T20:15:13,layernorm,2,cpu,1,11,0.469712,0.469582,0.476073,2099200,4.47
+7497d61,alakazam-05,2026-12-05T20:15:13,layernorm,2,warm,100,11,0.003809,0.003799,0.003866,2099200,551.17
+7497d61,alakazam-05,2026-12-05T20:15:13,layernorm,2,cold,1,11,0.016384,0.016384,0.017408,2099200,128.13
+7497d61,alakazam-05,2026-12-05T20:15:13,layernorm,3,cpu,1,11,0.469632,0.469443,0.480933,2099200,4.47
+7497d61,alakazam-05,2026-12-05T20:15:13,layernorm,3,warm,100,11,0.005767,0.005755,0.005850,2099200,364.00
+7497d61,alakazam-05,2026-12-05T20:15:13,layernorm,3,cold,1,11,0.013312,0.012288,0.014336,2099200,157.69
+7497d61,alakazam-05,2026-12-05T20:15:13,softmax,1,cpu,1,11,2.099222,2.096071,2.103231,4194304,2.00
+7497d61,alakazam-05,2026-12-05T20:15:13,softmax,1,warm,100,11,0.091083,0.090982,0.091228,4194304,46.05
+7497d61,alakazam-05,2026-12-05T20:15:13,softmax,1,cold,1,11,0.102400,0.099328,0.102400,4194304,40.96
+7497d61,alakazam-05,2026-12-05T20:15:14,attention,1,cpu,1,11,11.074881,11.066871,11.091501,4194304,0.38
+7497d61,alakazam-05,2026-12-05T20:15:14,attention,1,warm,100,11,0.493507,0.493435,0.493772,4194304,8.50
+7497d61,alakazam-05,2026-12-05T20:15:14,attention,1,cold,1,11,0.691200,0.689376,0.692224,4194304,6.07
+7497d61,alakazam-05,2026-12-05T20:15:15,copy,0,cold,1,11,9.302016,9.261984,9.354304,2147483648,230.86
+7497d61,alakazam-05,2026-12-05T20:15:17,copy,0,warm,1000,11,0.005589,0.005587,0.005594,8388608,1500.92
+### exit 0
+### sass check (v1 kernels: expect some LDG.E = global loads, 0 float4 loads, 0 shuffles)
+gelu_forward_kernelP: 1 x LDG.E
+gelu_forward_kernelP: 0 x LDG.E.128
+gelu_forward_kernelP: 0 x STG.E.128
+gelu_forward_kernelP: 0 x SHFL
+gelu_forward_kernel2: 6 x LDG.E
+gelu_forward_kernel2: 1 x LDG.E.128
+gelu_forward_kernel2: 1 x STG.E.128
+gelu_forward_kernel2: 0 x SHFL
+residual_forward_kernelP: 2 x LDG.E
+residual_forward_kernelP: 0 x LDG.E.128
+residual_forward_kernelP: 0 x STG.E.128
+residual_forward_kernelP: 0 x SHFL
+residual_forward_kernel2: 20 x LDG.E
+residual_forward_kernel2: 10 x LDG.E.128
+residual_forward_kernel2: 5 x STG.E.128
+residual_forward_kernel2: 0 x SHFL
+layernorm_forward_kernelP: 145 x LDG.E
+layernorm_forward_kernelP: 0 x LDG.E.128
+layernorm_forward_kernelP: 0 x STG.E.128
+layernorm_forward_kernelP: 0 x SHFL
+layernorm_forward_kernel2: 24 x LDG.E
+layernorm_forward_kernel2: 0 x LDG.E.128
+layernorm_forward_kernel2: 0 x STG.E.128
+layernorm_forward_kernel2: 10 x SHFL
+layernorm_forward_kernel3: 3 x LDG.E
+layernorm_forward_kernel3: 0 x LDG.E.128
+layernorm_forward_kernel3: 0 x STG.E.128
+layernorm_forward_kernel3: 10 x SHFL
+softmax_forward_kernelP: 40 x LDG.E
+softmax_forward_kernelP: 0 x LDG.E.128
+softmax_forward_kernelP: 0 x STG.E.128
+softmax_forward_kernelP: 0 x SHFL
+attention_forward_kernelP: 93 x LDG.E
+attention_forward_kernelP: 0 x LDG.E.128
+attention_forward_kernelP: 0 x STG.E.128
+attention_forward_kernelP: 0 x SHFL
+### ptxas src/project/attention_forward.cu
+ptxas info    : Compiling entry function '_Z24attention_forward_kernelPfPKfS1_S1_iiii' for 'sm_89'
+    1024 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 40 registers, 400 bytes cmem[0]
+### ptxas src/project/gelu_forward.cu
+ptxas info    : Compiling entry function '_Z20gelu_forward_kernel2PfPKfi' for 'sm_89'
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 24 registers, 372 bytes cmem[0]
+ptxas info    : Compiling entry function '_Z19gelu_forward_kernelPfPKfi' for 'sm_89'
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 12 registers, 372 bytes cmem[0]
+### ptxas src/project/layernorm_forward.cu
+ptxas info    : Compiling entry function '_Z25layernorm_forward_kernel3PfPKfS1_S1_iif' for 'sm_89'
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 28 registers, 128 bytes smem, 396 bytes cmem[0]
+ptxas info    : Compiling entry function '_Z25layernorm_forward_kernel2PfPKfS1_S1_iif' for 'sm_89'
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 26 registers, 396 bytes cmem[0]
+ptxas info    : Compiling entry function '_Z24layernorm_forward_kernelPfPKfS1_S1_iif' for 'sm_89'
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 40 registers, 396 bytes cmem[0]
+### ptxas src/project/residual_forward.cu
+ptxas info    : Compiling entry function '_Z24residual_forward_kernel2PfPKfS1_i' for 'sm_89'
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 34 registers, 380 bytes cmem[0]
+ptxas info    : Compiling entry function '_Z23residual_forward_kernelPfPKfS1_i' for 'sm_89'
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 12 registers, 380 bytes cmem[0]
+### ptxas src/project/softmax_forward.cu
+ptxas info    : Compiling entry function '_Z22softmax_forward_kernelPfPKfii' for 'sm_89'
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 39 registers, 376 bytes cmem[0]
+### job done, status 0
+-- CUDA Architecture(s): 89
+-- CUDA Architecture(s): 89
+-- CUDA Architecture(s): 89
+-- CUDA Architecture(s): 89
+bench gelu v1  N=1048576  K=11 R=100
+[gelu] PASS  (max abs diff = 2.38419e-07 at index 703, tol = 0.001)
+  occupancy: block 256, 6 blocks/SM, 1536 of 1536 threads/SM (100%), 12 regs, 0 B local
+  cpu   median 20.0875 ms  [min 20.0753, max 20.1076]  0.4 GB/s
+  warm  median 0.0070 ms  [min 0.0070, max 0.0073]  1192.4 GB/s
+  cold  median 0.0317 ms  [min 0.0307, max 0.0340]  264.3 GB/s
+bench gelu v2  N=1048576  K=11 R=100
+[gelu] PASS  (max abs diff = 2.38419e-07 at index 703, tol = 0.001)
+  occupancy: block 256, 6 blocks/SM, 1536 of 1536 threads/SM (100%), 24 regs, 0 B local
+  cpu   median 20.0577 ms  [min 20.0473, max 20.0745]  0.4 GB/s
+  warm  median 0.0059 ms  [min 0.0059, max 0.0062]  1410.4 GB/s
+  cold  median 0.0297 ms  [min 0.0287, max 0.0328]  282.5 GB/s
+bench residual v1  N=1048576  K=11 R=100
+[residual] PASS  (max abs diff = 0 at index 0, tol = 0.0001)
+  occupancy: block 256, 6 blocks/SM, 1536 of 1536 threads/SM (100%), 12 regs, 0 B local
+  cpu   median 0.1553 ms  [min 0.1528, max 0.2355]  81.0 GB/s
+  warm  median 0.0065 ms  [min 0.0065, max 0.0067]  1935.1 GB/s
+  cold  median 0.0492 ms  [min 0.0471, max 0.0502]  256.0 GB/s
+bench residual v2  N=1048576  K=11 R=100
+[residual] PASS  (max abs diff = 0 at index 0, tol = 0.0001)
+  occupancy: block 256, 6 blocks/SM, 1536 of 1536 threads/SM (100%), 34 regs, 0 B local
+  cpu   median 0.1479 ms  [min 0.1467, max 0.2542]  85.1 GB/s
+  warm  median 0.0069 ms  [min 0.0069, max 0.0071]  1831.3 GB/s
+  cold  median 0.0512 ms  [min 0.0502, max 0.0522]  245.8 GB/s
+bench layernorm v1  rows=1024 C=256  K=11 R=100
+[layernorm] PASS  (max abs diff = 7.15256e-07 at index 61308, tol = 0.001)
+  occupancy: block 128, 12 blocks/SM, 1536 of 1536 threads/SM (100%), 40 regs, 0 B local
+  cpu   median 0.4698 ms  [min 0.4697, max 0.4859]  4.5 GB/s
+  warm  median 0.0799 ms  [min 0.0799, max 0.0799]  26.3 GB/s
+  cold  median 0.0891 ms  [min 0.0870, max 0.0901]  23.6 GB/s
+bench layernorm v2  rows=1024 C=256  K=11 R=100
+[layernorm] PASS  (max abs diff = 1.19209e-06 at index 106992, tol = 0.001)
+  occupancy: block 256, 6 blocks/SM, 1536 of 1536 threads/SM (100%), 26 regs, 0 B local
+  cpu   median 0.4697 ms  [min 0.4696, max 0.4761]  4.5 GB/s
+  warm  median 0.0038 ms  [min 0.0038, max 0.0039]  551.2 GB/s
+  cold  median 0.0164 ms  [min 0.0164, max 0.0174]  128.1 GB/s
+bench layernorm v3  rows=1024 C=256  K=11 R=100
+[layernorm] PASS  (max abs diff = 1.43051e-06 at index 235323, tol = 0.001)
+  occupancy: block 256, 6 blocks/SM, 1536 of 1536 threads/SM (100%), 28 regs, 0 B local
+  cpu   median 0.4696 ms  [min 0.4694, max 0.4809]  4.5 GB/s
+  warm  median 0.0058 ms  [min 0.0058, max 0.0058]  364.0 GB/s
+  cold  median 0.0133 ms  [min 0.0123, max 0.0143]  157.7 GB/s
+bench softmax v1  rows=4096 C=128  K=11 R=100
+[softmax] PASS  (max abs diff = 1.49012e-08 at index 226229, tol = 0.001)
+  occupancy: block 128, 12 blocks/SM, 1536 of 1536 threads/SM (100%), 39 regs, 0 B local
+  cpu   median 2.0992 ms  [min 2.0961, max 2.1032]  2.0 GB/s
+  warm  median 0.0911 ms  [min 0.0910, max 0.0912]  46.0 GB/s
+  cold  median 0.1024 ms  [min 0.0993, max 0.1024]  41.0 GB/s
+bench attention v1  B=8 T=128 NH=4 HS=64  K=11 R=100
+[attention] PASS  (max abs diff = 1.78814e-07 at index 67089, tol = 0.001)
+  occupancy: block 128, 12 blocks/SM, 1536 of 1536 threads/SM (100%), 40 regs, 1024 B local
+  cpu   median 11.0749 ms  [min 11.0669, max 11.0915]  0.4 GB/s  6.1 GFLOP/s
+  warm  median 0.4935 ms  [min 0.4934, max 0.4938]  8.5 GB/s  137.0 GFLOP/s
+  cold  median 0.6912 ms  [min 0.6894, max 0.6922]  6.1 GB/s  97.8 GFLOP/s
+bench copy v0  N=268435456 (1 GiB, cold)  K=11 R=100
+[copy] PASS  (max abs diff = 0 at index 0, tol = 1e-06)
+  cold  median 9.3020 ms  [min 9.2620, max 9.3543]  230.9 GB/s
+bench copy v0  N=1048576 (4 MiB, warm)  K=11 R=1000
+[copy] PASS  (max abs diff = 0 at index 0, tol = 1e-06)
+  warm  median 0.0056 ms  [min 0.0056, max 0.0056]  1500.9 GB/s
