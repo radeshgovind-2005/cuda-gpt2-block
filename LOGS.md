@@ -148,3 +148,9 @@ Newest entries at the bottom.
 * Correct GELU: PASS. Empty, NaN, zeros, 2048-thread launch (both builds): all FAIL. 0 mismatches.
 * Surprise that confirms the NaN hole: on all-NaN output the kit's `check_tensor` prints "PASS (max abs diff = 0)". Only the new non-finite count fails it.
 * `block_forward`: FAIL via "262144 non-finite values", so the post-warm-up NaN fill works.
+
+## Session 4 (cont.) — 2026-12-05 — PR 1 (GELU v1, residual v1)
+
+* Both kernels: one thread per element, block 256, bounds guard. GELU copies the CPU reference's tanh formula and constants. Written from the CUDA basics (index = blockIdx * blockDim + threadIdx); nothing taken from llm.c.
+* Job 47715 ([output](docs/env/pr1-job-47715.txt)): GELU PASS (max diff 2.4e-7), residual PASS (max diff 0). The other 3 still FAIL (stubs).
+* Test timings (bin-check, warm L2, average of 100): GELU 7.1 us, residual 6.5 us. Not report numbers: the bench (PR 0.6) re-measures them with median/min/max.
