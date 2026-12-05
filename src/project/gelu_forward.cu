@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <iostream>
 #include "project.h"
+#include "project_ext.h"
 
 // v1: one thread per element. Thread i computes out[i] from inp[i] only, so
 // threads never need to talk to each other. Neighbouring threads read
@@ -19,18 +20,38 @@ __global__ static void gelu_forward_kernel(float* out, const float* inp, int N) 
     }
 }
 
-void gelu_forward(const int version, float* d_out, const float* d_inp, const int N) {
-    constexpr int block = 256; // TODO: test with other values
-    const int grid = (N + block - 1) / block;
+// Launch settings per version, in one place: the launcher and
+// gelu_kernel_info (used by the bench for occupancy) both read them.
+static constexpr int V1_BLOCK = 256;
 
+[[noreturn]] static void unknown_version(int version) {
+    std::cerr << "gelu_forward: unknown version " << version << std::endl;
+    std::exit(1);
+}
+
+void gelu_forward_stream(const int version, float* d_out, const float* d_inp, const int N,
+                        cudaStream_t stream) {
     switch (version) {
-        case 1:
-            gelu_forward_kernel<<<grid, block>>>(d_out, d_inp, N);
+        case 1: {
+            const int block = V1_BLOCK;
+            const int grid = (N + block - 1) / block;
+            gelu_forward_kernel<<<grid, block, 0, stream>>>(d_out, d_inp, N);
             break;
-
+        }
         default:
-            std::cerr << "Unknown version number " << version << std::endl;
-            std::exit(1);
+            unknown_version(version);
     }
     CUDA_CHECK(cudaGetLastError());
+}
+
+// The required launcher (project.h): unchanged signature, default stream.
+void gelu_forward(const int version, float* d_out, const float* d_inp, const int N) {
+    gelu_forward_stream(version, d_out, d_inp, N, 0);
+}
+
+void gelu_kernel_info(int version, const void** func, int* block, size_t* smem) {
+    switch (version) {
+        case 1: *func = reinterpret_cast<const void*>(gelu_forward_kernel); *block = V1_BLOCK; *smem = 0; return;
+        default: unknown_version(version);
+    }
 }

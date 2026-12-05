@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <iostream>
 #include "project.h"
+#include "project_ext.h"
 
 #define MAX_T 256  // must be >= the T used at launch; bump if you need a longer sequence
 
@@ -63,27 +64,45 @@ __global__ static void attention_forward_kernel(float* out, const float* q, cons
     }
 }
 
+// Launch settings per version, in one place: the launcher and
+// attention_kernel_info (used by the bench for occupancy) both read them.
+static constexpr int V1_BLOCK = 128;
 
-void attention_forward(const int version, float* d_out, const float* d_q, const float* d_k,
-                        const float* d_v, const int B, const int T, const int NH, const int HS) {
+[[noreturn]] static void unknown_version(int version) {
+    std::cerr << "attention_forward: unknown version " << version << std::endl;
+    std::exit(1);
+}
+
+void attention_forward_stream(const int version, float* d_out, const float* d_q, const float* d_k,
+                               const float* d_v, const int B, const int T, const int NH, const int HS,
+                        cudaStream_t stream) {
     if (T > MAX_T) {
         std::cerr << "attention_forward: T=" << T << " exceeds MAX_T=" << MAX_T
                   << ", bump MAX_T in attention_forward.cu" << std::endl;
         std::exit(1);
     }
-    const int total = B * NH * T;
-    const int block = 128;  // TODO: test with other values
-    int grid = (total + block - 1) / block;
-
     switch (version) {
-        case 1:
-            attention_forward_kernel<<<grid, block>>>(d_out, d_q, d_k, d_v, B, T, NH, HS);
+        case 1: {
+            const int block = V1_BLOCK;
+            const int grid = (B * NH * T + block - 1) / block;
+            attention_forward_kernel<<<grid, block, 0, stream>>>(d_out, d_q, d_k, d_v, B, T, NH, HS);
             break;
-
+        }
         default:
-            std::cerr << "Unknown version number " << version << std::endl;
-            std::exit(1);
+            unknown_version(version);
     }
     CUDA_CHECK(cudaGetLastError());
 }
 
+// The required launcher (project.h): unchanged signature, default stream.
+void attention_forward(const int version, float* d_out, const float* d_q, const float* d_k,
+                        const float* d_v, const int B, const int T, const int NH, const int HS) {
+    attention_forward_stream(version, d_out, d_q, d_k, d_v, B, T, NH, HS, 0);
+}
+
+void attention_kernel_info(int version, const void** func, int* block, size_t* smem) {
+    switch (version) {
+        case 1: *func = reinterpret_cast<const void*>(attention_forward_kernel); *block = V1_BLOCK; *smem = 0; return;
+        default: unknown_version(version);
+    }
+}
