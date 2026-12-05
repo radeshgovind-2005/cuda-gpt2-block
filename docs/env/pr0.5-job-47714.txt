@@ -1,0 +1,205 @@
+### node alakazam-06  sha 51f6584  date 2026-12-05T17:27:41+00:00  mode all
+GPU 0: NVIDIA L4 (UUID: GPU-77008dad-f91e-56d6-31ff-297474632f25)
+built bin-check
+built bin-time
+### bin-check/attention_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from AttentionForward
+[ RUN      ] AttentionForward.V1
+/home/cp31/cuda-gpt2-block/test/attention_forward_test.cu:42: Failure
+Expected equality of these values:
+  count_nonfinite(h_out, N)
+    Which is: 262144
+  0u
+    Which is: 0
+
+[attention_forward] PASS  (max abs diff = 0 at index 0, tol = 0.001)
+version 1: 0.0017 ms/launch (avg over 20)
+[  FAILED  ] AttentionForward.V1 (281 ms)
+[----------] 1 test from AttentionForward (281 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (282 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] AttentionForward.V1
+
+ 1 FAILED TEST
+### exit 1
+### bin-check/gelu_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from Gelu
+[ RUN      ] Gelu.V1
+/home/cp31/cuda-gpt2-block/test/gelu_forward_test.cu:31: Failure
+Expected equality of these values:
+  count_nonfinite(h_out, N)
+    Which is: 1048576
+  0u
+    Which is: 0
+
+[gelu_forward] PASS  (max abs diff = 0 at index 0, tol = 0.001)
+version 1: 0.0037 ms/launch (avg over 100)
+[  FAILED  ] Gelu.V1 (196 ms)
+[----------] 1 test from Gelu (196 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (196 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] Gelu.V1
+
+ 1 FAILED TEST
+### exit 1
+### bin-check/layernorm_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from LayernormForward
+[ RUN      ] LayernormForward.V1
+/home/cp31/cuda-gpt2-block/test/layernorm_forward_test.cu:40: Failure
+Expected equality of these values:
+  count_nonfinite(h_out, N)
+    Which is: 262144
+  0u
+    Which is: 0
+
+[layernorm_forward] PASS  (max abs diff = 0 at index 0, tol = 0.001)
+version 1: 0.0015 ms/launch (avg over 100)
+[  FAILED  ] LayernormForward.V1 (166 ms)
+[----------] 1 test from LayernormForward (166 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (166 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] LayernormForward.V1
+
+ 1 FAILED TEST
+### exit 1
+### bin-check/residual_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from ResidualForward
+[ RUN      ] ResidualForward.V1
+/home/cp31/cuda-gpt2-block/test/residual_forward_test.cu:33: Failure
+Expected equality of these values:
+  count_nonfinite(h_out, N)
+    Which is: 1048576
+  0u
+    Which is: 0
+
+[residual_forward] PASS  (max abs diff = 0 at index 0, tol = 0.0001)
+version 1: 0.0037 ms/launch (avg over 100)
+[  FAILED  ] ResidualForward.V1 (181 ms)
+[----------] 1 test from ResidualForward (181 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (181 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] ResidualForward.V1
+
+ 1 FAILED TEST
+### exit 1
+### bin-check/softmax_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from SoftmaxForward
+[ RUN      ] SoftmaxForward.V1
+/home/cp31/cuda-gpt2-block/test/softmax_forward_test.cu:32: Failure
+Expected equality of these values:
+  count_nonfinite(h_out, N)
+    Which is: 524288
+  0u
+    Which is: 0
+
+[softmax_forward] PASS  (max abs diff = 0 at index 0, tol = 0.001)
+version 1: 0.0016 ms/launch (avg over 50)
+[  FAILED  ] SoftmaxForward.V1 (170 ms)
+[----------] 1 test from SoftmaxForward (170 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (170 ms total)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] SoftmaxForward.V1
+
+ 1 FAILED TEST
+### exit 1
+### bin-check/block_forward 1 gpu
+GPU (version 1): 0.1762 ms/forward pass (avg over 10)
+[block_forward (end-to-end)] FAIL  (262144 non-finite values in the output)
+### exit 1
+### bin-time/block_forward 1 gpu
+GPU (version 1): 0.1765 ms/forward pass (avg over 10)
+[block_forward (end-to-end)] FAIL  (262144 non-finite values in the output)
+### exit 1
+### bin-time/block_forward 1 cpu
+CPU: 593.3098 ms/forward pass
+### exit 0
+### bin-time/ceilings 51f6584 results/ceilings.csv
+dram_copy     231.964 GB/s  [min 231.853, max 232.218]
+l2_copy      1459.494 GB/s  [min 1457.911, max 1500.641]
+launch          1.394 us  [min 1.391, max 1.397]
+evict_write     0.418 ms  [min 0.415, max 0.421]
+### exit 0
+### scripts/negatives.sh
+### case correct (bin-check, block 256)
+[       OK ] Gelu.V1 (264 ms)
+[  PASSED  ] 1 test.
+### case correct: expect PASS, got PASS
+### case empty (bin-time, block 256)
+/tmp/neg.BIkkiz/test/gelu_forward_test.cu:31: Failure
+  count_nonfinite(h_out, N)
+    Which is: 1048576
+    Which is: 0
+[  FAILED  ] Gelu.V1 (259 ms)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] Gelu.V1
+ 1 FAILED TEST
+### case empty: expect FAIL, got FAIL
+### case nan (bin-time, block 256)
+/tmp/neg.BIkkiz/test/gelu_forward_test.cu:31: Failure
+  count_nonfinite(h_out, N)
+    Which is: 1048576
+    Which is: 0
+[  FAILED  ] Gelu.V1 (193 ms)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] Gelu.V1
+ 1 FAILED TEST
+### case nan: expect FAIL, got FAIL
+### case zeros (bin-time, block 256)
+[gelu_forward] FAIL  (max abs diff = 2.99635 at index 1023822, tol = 0.001)
+/tmp/neg.BIkkiz/test/gelu_forward_test.cu:32: Failure
+Value of: check_tensor(h_out, h_ref, N, 1e-3f, "gelu_forward")
+  Actual: false
+[  FAILED  ] Gelu.V1 (200 ms)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] Gelu.V1
+ 1 FAILED TEST
+### case zeros: expect FAIL, got FAIL
+### case block2048 (bin-time, block 2048)
+/tmp/neg.BIkkiz/test/gelu_forward_test.cu:31: Failure
+  count_nonfinite(h_out, N)
+    Which is: 1048576
+    Which is: 0
+[  FAILED  ] Gelu.V1 (197 ms)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] Gelu.V1
+ 1 FAILED TEST
+### case block2048: expect FAIL, got FAIL
+### case block2048 (bin-check, block 2048)
+### case block2048: expect FAIL, got FAIL
+### negatives done, mismatches: 0
+### exit 0
+### job done, status 1

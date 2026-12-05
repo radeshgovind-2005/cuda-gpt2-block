@@ -4,6 +4,7 @@
 #include "project.h"
 #include "rng.h"
 #include "reference.h"
+#include "check_ext.h"
 
 static void residual_forward_test(const int version) {
     constexpr int N = 1 << 20;
@@ -25,9 +26,11 @@ static void residual_forward_test(const int version) {
     CUDA_CHECK(cudaMemcpy(d_a, h_a, N * sizeof(float), cudaMemcpyHostToDevice));
     CUDA_CHECK(cudaMemcpy(d_b, h_b, N * sizeof(float), cudaMemcpyHostToDevice));
 
+    fill_nan_device(d_out, N);
     residual_forward(version, d_out, d_a, d_b, N);
-    CUDA_CHECK(cudaDeviceSynchronize());
+    EXPECT_TRUE(sync_ok());
     CUDA_CHECK(cudaMemcpy(h_out, d_out, N * sizeof(float), cudaMemcpyDeviceToHost));
+    EXPECT_EQ(count_nonfinite(h_out, N), 0u);
     EXPECT_TRUE(check_tensor(h_out, h_ref, N, 1e-4f, "residual_forward"));
 
     cudaEvent_t start, stop;

@@ -136,3 +136,15 @@ Newest entries at the bottom.
 **Decisions**
 * README updated: measured baselines with spread, the scripts workflow (section 3.3), the real layout.
 * Queue wait: submitted 2026-12-04 20:55, started 10:48 (about 14 h), ran 1.5 min. Still no email; send one if waits like this block a PR.
+
+## Session 4 — 2026-12-05 — PR 0.5 (harness hardening)
+
+**Decisions**
+* New `include/check_ext.h` (NaN fill, non-finite count, sync check), used by all 5 tests and `block_forward`. GELU test now has its missing `EXPECT_TRUE`.
+* `scripts/negatives.sh` (job mode `neg`, also in `all`) breaks GELU in a temp copy on the node, so broken kernels never touch the repo. This replaces the design's "local-only stubs" with something re-runnable.
+* The "broken `block_forward` timed path" negative is deferred to PR 4: with stub kernels the block fails anyway, so it proves nothing yet.
+
+**Results** (job 47714, alakazam-06, sha 51f6584, [output](docs/env/pr0.5-job-47714.txt); queued and ran within a minute)
+* Correct GELU: PASS. Empty, NaN, zeros, 2048-thread launch (both builds): all FAIL. 0 mismatches.
+* Surprise that confirms the NaN hole: on all-NaN output the kit's `check_tensor` prints "PASS (max abs diff = 0)". Only the new non-finite count fails it.
+* `block_forward`: FAIL via "262144 non-finite values", so the post-warm-up NaN fill works.

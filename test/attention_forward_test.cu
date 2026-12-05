@@ -4,6 +4,7 @@
 #include "project.h"
 #include "rng.h"
 #include "reference.h"
+#include "check_ext.h"
 
 static void attention_forward_test(const int version) {
     constexpr int B = 8;
@@ -34,9 +35,11 @@ static void attention_forward_test(const int version) {
     CUDA_CHECK(cudaMemcpy(d_k, h_k, N * sizeof(float), cudaMemcpyHostToDevice));
     CUDA_CHECK(cudaMemcpy(d_v, h_v, N * sizeof(float), cudaMemcpyHostToDevice));
 
+    fill_nan_device(d_out, N);
     attention_forward(version, d_out, d_q, d_k, d_v, B, T, NH, HS);
-    CUDA_CHECK(cudaDeviceSynchronize());
+    EXPECT_TRUE(sync_ok());
     CUDA_CHECK(cudaMemcpy(h_out, d_out, N * sizeof(float), cudaMemcpyDeviceToHost));
+    EXPECT_EQ(count_nonfinite(h_out, N), 0u);
     EXPECT_TRUE(check_tensor(h_out, h_ref, N, 1e-3f, "attention_forward"));
 
     cudaEvent_t start, stop;
