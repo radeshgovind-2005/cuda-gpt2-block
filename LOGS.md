@@ -159,3 +159,9 @@ Newest entries at the bottom.
 
 * One thread per row, same three passes and order as the CPU reference (mean, two-pass variance, normalize). Block 128 as the kit ships (the design said 256; kept the kit's value, Phase 3 sweeps sizes).
 * Job 47716 ([output](docs/env/pr2-job-47716.txt)): PASS, max diff 7.2e-7. Time 79.8 us (test average, warm L2): ~11x slower than GELU on a quarter of the data. Expected reasons: only 1024 threads on a GPU that holds ~89k, and uncoalesced loads (a warp touches 32 rows). This is v2's target.
+
+## Session 4 (cont.) — 2026-12-05 — PR 3 (softmax v1)
+
+* One thread per row (4096 rows of 128), same three passes as the CPU reference (max, exp + sum, divide). Uses `fmaxf`/`expf`.
+* Job 47717 ([output](docs/env/pr3-job-47717.txt)): PASS, max diff 1.5e-8. Time 90.6 us (test average, warm L2). Same weak points as LayerNorm v1 (uncoalesced row reads, few threads), and it reads the row twice and writes it twice.
+* Note for the report: the pipeline never calls softmax (attention does its own), so softmax appears only in the per-kernel table.
