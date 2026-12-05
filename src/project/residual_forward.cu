@@ -4,8 +4,12 @@
 #include <iostream>
 #include "project.h"
 
+// v1: one thread per element, out[i] = a[i] + b[i]. Same layout as GELU v1:
+// coalesced loads of a and b, one coalesced store. There is almost no math,
+// so this kernel is limited by memory traffic (12 bytes moved per element).
 __global__ static void residual_forward_kernel(float* out, const float* a, const float* b, int N) {
-
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < N) out[i] = a[i] + b[i];
 }
 
 
