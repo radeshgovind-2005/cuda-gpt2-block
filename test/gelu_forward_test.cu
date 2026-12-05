@@ -6,6 +6,7 @@
 #include "project.h"
 #include "rng.h"
 #include "reference.h"
+#include "check_ext.h"
 
 static void gelue_test(const int version) {
     constexpr int N = 1 << 20; // 1M elements; big enough that timing isn't launch-overhead-dominated
@@ -23,10 +24,12 @@ static void gelue_test(const int version) {
     CUDA_CHECK(cudaMalloc(&d_out, N * sizeof(float)));
     CUDA_CHECK(cudaMemcpy(d_inp, h_inp, N * sizeof(float), cudaMemcpyHostToDevice));
 
+    fill_nan_device(d_out, N);
     gelu_forward(version, d_out, d_inp, N);
-    CUDA_CHECK(cudaDeviceSynchronize());
+    EXPECT_TRUE(sync_ok());
     CUDA_CHECK(cudaMemcpy(h_out, d_out, N * sizeof(float), cudaMemcpyDeviceToHost));
-    check_tensor(h_out, h_ref, N, 1e-3f, "gelu_forward");
+    EXPECT_EQ(count_nonfinite(h_out, N), 0u);
+    EXPECT_TRUE(check_tensor(h_out, h_ref, N, 1e-3f, "gelu_forward"));
 
     cudaEvent_t start, stop;
     cudaEventCreate(&start);

@@ -26,6 +26,7 @@
 #include "reference.h"
 #include "rng.h"
 #include "linear_forward.h"
+#include "check_ext.h"
 
 // Model sizes (the assignment's reference model).
 static constexpr int B = 8, T = 128, C = 256, NH = 4, HS = C / NH, FFN = 4 * C;
@@ -196,6 +197,9 @@ static void run_gpu(int version, const Params &h, float *out) {
     // Warm-up (untimed).
     gpu_forward(version, cublas, d, b);
     CUDA_CHECK(cudaDeviceSynchronize());
+    // The warm-up already wrote resid2. Fill it with NaN so the check below
+    // judges the timed passes, not the warm-up (PR 0.5).
+    fill_nan_device(b.resid2, ROWS * C);
 
     cudaEvent_t start, stop;
     CUDA_CHECK(cudaEventCreate(&start));
@@ -204,6 +208,10 @@ static void run_gpu(int version, const Params &h, float *out) {
     for (int i = 0; i < GPU_REPS; i++) gpu_forward(version, cublas, d, b);
     CUDA_CHECK(cudaEventRecord(stop));
     CUDA_CHECK(cudaEventSynchronize(stop));
+    if (!sync_ok()) {
+        printf("[block_forward (end-to-end)] FAIL  (CUDA error during the timed passes)\n");
+        std::exit(1);
+    }
     float ms = 0;
     CUDA_CHECK(cudaEventElapsedTime(&ms, start, stop));
     printf("GPU (version %d): %.4f ms/forward pass (avg over %d)\n", version, ms / GPU_REPS, GPU_REPS);
@@ -298,7 +306,10 @@ int main(int argc, char **argv) {
         // abs diff is expected and NOT itself a bug. If this fails by orders
         // of magnitude more than that, suspect the QKV split first.
         cpu_forward(h, ref_out);
-        ok = check_tensor(gpu_out, ref_out, ROWS * C, 2e-2f, "block_forward (end-to-end)");
+        const size_t bad = count_nonfinite(gpu_out, ROWS * C);
+        if (bad != 0)
+            printf("[block_forward (end-to-end)] FAIL  (%zu non-finite values in the output)\n", bad);
+        ok = bad == 0 && check_tensor(gpu_out, ref_out, ROWS * C, 2e-2f, "block_forward (end-to-end)");
         std::free(gpu_out);
     }
 

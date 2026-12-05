@@ -4,6 +4,7 @@
 #include "project.h"
 #include "rng.h"
 #include "reference.h"
+#include "check_ext.h"
 
 static void softmax_forward_test(const int version) {
     constexpr int B = 8, T = 128, NH = 4; // matches the assignment's reference model (Section 4)
@@ -24,9 +25,11 @@ static void softmax_forward_test(const int version) {
     CUDA_CHECK(cudaMalloc(&d_out, N * sizeof(float)));
     CUDA_CHECK(cudaMemcpy(d_inp, h_inp, N * sizeof(float), cudaMemcpyHostToDevice));
 
+    fill_nan_device(d_out, N);
     softmax_forward(version, d_out, d_inp, rows, C);
-    CUDA_CHECK(cudaDeviceSynchronize());
+    EXPECT_TRUE(sync_ok());
     CUDA_CHECK(cudaMemcpy(h_out, d_out, N * sizeof(float), cudaMemcpyDeviceToHost));
+    EXPECT_EQ(count_nonfinite(h_out, N), 0u);
     EXPECT_TRUE(check_tensor(h_out, h_ref, N, 1e-3f, "softmax_forward"));
 
     cudaEvent_t start, stop;

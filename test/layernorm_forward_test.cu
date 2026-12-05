@@ -4,6 +4,7 @@
 #include "project.h"
 #include "rng.h"
 #include "reference.h"
+#include "check_ext.h"
 
 static void layernorm_forward_test(const int version) {
     constexpr int B = 8, T = 128, C = 256; // matches the assignment's reference model (Section 4)
@@ -32,9 +33,11 @@ static void layernorm_forward_test(const int version) {
     CUDA_CHECK(cudaMemcpy(d_w, h_w, C * sizeof(float), cudaMemcpyHostToDevice));
     CUDA_CHECK(cudaMemcpy(d_b, h_b, C * sizeof(float), cudaMemcpyHostToDevice));
 
+    fill_nan_device(d_out, N);
     layernorm_forward(version, d_out, d_inp, d_w, d_b, rows, C, eps);
-    CUDA_CHECK(cudaDeviceSynchronize());
+    EXPECT_TRUE(sync_ok());
     CUDA_CHECK(cudaMemcpy(h_out, d_out, N * sizeof(float), cudaMemcpyDeviceToHost));
+    EXPECT_EQ(count_nonfinite(h_out, N), 0u);
     EXPECT_TRUE(check_tensor(h_out, h_ref, N, 1e-3f, "layernorm_forward"));
 
     cudaEvent_t start, stop;

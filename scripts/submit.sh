@@ -1,6 +1,6 @@
 #!/bin/bash
 # Queue one job on an alakazam node (run on the laptop).
-# Usage: scripts/submit.sh <test|block|ceilings|all> [--wait]
+# Usage: scripts/submit.sh <test|block|ceilings|neg|all> [--wait]
 #   Without --wait: prints the job id and returns. Run scripts/fetch.sh later.
 #   With --wait:    polls until the job ends, then runs fetch.sh.
 # Nodes can be busy for hours, so --wait is only useful when a node is free.
@@ -9,8 +9,8 @@ cd "$(dirname "$0")/.."
 
 mode=${1:-}
 case "$mode" in
-  test|block|ceilings|all) ;;
-  *) echo "usage: $0 <test|block|ceilings|all> [--wait]" >&2; exit 2 ;;
+  test|block|ceilings|neg|all) ;;
+  *) echo "usage: $0 <test|block|ceilings|neg|all> [--wait]" >&2; exit 2 ;;
 esac
 
 scripts/sync.sh
