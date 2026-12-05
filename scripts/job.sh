@@ -25,6 +25,8 @@ if [ "$mode" = block ] || [ "$mode" = all ]; then
   run bin-check/block_forward 1 gpu
   run bin-time/block_forward 1 gpu
   run bin-time/block_forward 1 cpu
+  run bin-check/block_forward 2 gpu        # two-argument form: must behave as the kit's
+  for p in 1; do run bin-check/block_forward 1 gpu "$p"; done   # every pipeline variant
 fi
 if [ "$mode" = ceilings ] || [ "$mode" = all ]; then
   mkdir -p results
