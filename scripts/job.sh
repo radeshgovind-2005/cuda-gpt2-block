@@ -43,8 +43,8 @@ if [ "$mode" = sass ] || [ "$mode" = measure ] || [ "$mode" = all ]; then
   echo "### sass check (v1 kernels: expect some LDG.E = global loads, 0 float4 loads, 0 shuffles)"
   # Mangled names: v1 is "<op>_forward_kernelP..." and vN is "<op>_forward_kernelN...".
   for k in gelu_forward_kernelP gelu_forward_kernel2 residual_forward_kernelP residual_forward_kernel2 \
-           layernorm_forward_kernelP layernorm_forward_kernel2 layernorm_forward_kernel3 softmax_forward_kernelP softmax_forward_kernel2 softmax_forward_kernel3 attention_forward_kernelP; do
-    for pat in 'LDG.E' 'LDG.E.128' 'STG.E.128' 'SHFL'; do scripts/sass.sh "$k" "$pat"; done
+           layernorm_forward_kernelP layernorm_forward_kernel2 layernorm_forward_kernel3 softmax_forward_kernelP softmax_forward_kernel2 softmax_forward_kernel3 attention_forward_kernelP attention_forward_kernel_tiledILi32 attention_forward_kernel_tiledILi16; do
+    for pat in 'LDG.E' 'LDG.E.128' 'STG.E.128' 'SHFL' 'LDS' 'LDL'; do scripts/sass.sh "$k" "$pat"; done
   done
 fi
 if [ "$mode" = ptxas ] || [ "$mode" = all ]; then
