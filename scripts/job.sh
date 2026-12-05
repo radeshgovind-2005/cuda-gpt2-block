@@ -1,10 +1,12 @@
 #!/bin/bash
 # The OAR job body, run on an alakazam node. Started by scripts/oar.sh.
-# Usage: job.sh <test|block|ceilings|neg|all>
+# Usage: job.sh <test|block|ceilings|neg|measure|ptxas|all>
 #   test      run every test in bin-check/ (all of them, then a summary)
 #   block     block_forward v1: gpu in bin-check/, gpu in bin-time/, cpu
 #   ceilings  measure DRAM/L2 bandwidth and launch cost -> results/ceilings.csv
-#   neg       break GELU on purpose; the hardened test must catch it (PR 0.5)
+#   neg       break kernels on purpose; the hardened checks must catch it
+#   measure   block_forward K=11 runs -> results/pipeline.csv
+#   ptxas     registers / local memory per kernel (nvcc -Xptxas -v)
 set -uo pipefail
 cd "$(dirname "$0")/.."
 mode=${1:-all}
@@ -32,6 +34,16 @@ fi
 
 if [ "$mode" = neg ] || [ "$mode" = all ]; then
   run scripts/negatives.sh
+fi
+
+if [ "$mode" = measure ] || [ "$mode" = all ]; then
+  run scripts/measure.sh
+fi
+if [ "$mode" = ptxas ] || [ "$mode" = all ]; then
+  for f in src/project/*_forward.cu; do
+    echo "### ptxas $f"
+    nvcc -O3 -arch=sm_89 -Iinclude -Xptxas -v -c "$f" -o /dev/null 2>&1 | grep -E 'Compiling|registers|stack|spill'
+  done
 fi
 
 echo "### job done, status $status"

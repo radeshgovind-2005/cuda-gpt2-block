@@ -9,6 +9,7 @@ tmp=$(mktemp -d /tmp/neg.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 rsync -a --exclude '/build*/' --exclude '/bin*/' --exclude '/results/' . "$tmp/"
 cd "$tmp"
+cp src/project/gelu_forward.cu gelu.orig
 cmake -S . -B build-check -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_FLAGS=-DCHECK -DCMAKE_CXX_FLAGS=-DCHECK > /dev/null
 cmake -S . -B build-time  -DCMAKE_BUILD_TYPE=Release > /dev/null
 
@@ -57,6 +58,21 @@ check_case nan       time  FAIL 256  'int i = blockIdx.x * blockDim.x + threadId
 check_case zeros     time  FAIL 256  'int i = blockIdx.x * blockDim.x + threadIdx.x; if (i < N) out[i] = 0.0f;'
 check_case block2048 time  FAIL 2048 "$CORRECT"
 check_case block2048 check FAIL 2048 "$CORRECT"
+
+# block_forward: compute the last residual add only on the warm-up pass, so
+# the timed passes leave the output wrong. The NaN fill after the warm-up
+# must catch it. (Needs the real kernels; first meaningful in PR 4.)
+cp gelu.orig src/project/gelu_forward.cu
+last='    residual_forward(version, b.resid2, b.resid1, b.ffn2_out, ROWS * C);'
+grep -qF "$last" src/assemble/block_forward.cu || { echo "### block case: anchor line not found"; fails=1; }
+sed -i "s|^$last$|    { static int pass = 0; if (pass++ == 0) residual_forward(version, b.resid2, b.resid1, b.ffn2_out, ROWS * C); }|" src/assemble/block_forward.cu
+if cmake --build build-time --target block_forward > neg-block.log 2>&1; then
+  echo "### case block_skip_last_residual (bin-time)"
+  ./bin/block_forward 1 gpu
+  got=PASS; ./bin/block_forward 1 gpu > /dev/null 2>&1 || got=FAIL
+  echo "### case block_skip_last_residual: expect FAIL, got $got"
+  [ "$got" = FAIL ] || fails=1
+else echo "### block case: BUILD FAILED"; fails=1; fi
 
 echo "### negatives done, mismatches: $fails"
 exit $fails
