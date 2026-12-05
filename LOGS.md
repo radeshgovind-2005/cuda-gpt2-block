@@ -195,3 +195,13 @@ Newest entries at the bottom.
 * Why (hypotheses, not measured: no counters): GELU does real math (tanhf), so fewer load instructions and fewer threads with more work each help. Residual is pure memory traffic already at L2 speed; v2's 348 blocks give fewer independent loads in flight than v1's 4096 blocks, and the extra registers (34 vs 12) do not buy anything. Matches the design's prediction: "small or no gain warm".
 * The test's N = 2^20 is a multiple of 4, so the tail loop is never run by the tests. Known gap.
 * Fix: `negatives.sh` now runs only the V1 test, because its broken GELU file has no v2 (job 47725: 0 mismatches).
+
+## Session 4 (cont.) — 2026-12-05 — PR 6 (LayerNorm v2, v3)
+
+* v2: one warp per row, 8 values per lane kept in registers, mean and variance by `__shfl_xor_sync` butterfly (two-pass). v3: one block per row (256 threads, one value each), warp shuffles + 8 partial sums in shared memory, two `__syncthreads` per reduction. Sources: the standard warp-reduction pattern (NVIDIA blog "Faster Parallel Reductions on Kepler"; llm.c `layernorm_forward` kernels use the same warp-per-row idea). Written from the idea.
+* Job 47729 ([output](docs/env/pr6-job-47729.txt)): V1, V2, V3 PASS (max diff 7e-7, 1.2e-6, 1.4e-6). SASS: v1 0 SHFL, v2 and v3 10 SHFL each (2 reductions x 5 steps).
+* Bench, median [min, max]:
+  * warm: v1 79.9 us -> **v2 3.8 us [3.8, 3.9]** (21x) ; v3 5.8 us [5.8, 5.8]
+  * cold: v1 89.1 us -> v2 16.4 us [16.4, 17.4] ; **v3 13.3 us [12.3, 14.3]**
+* So: **v2 wins warm, v3 wins cold.** Hypothesis (no counters): v2 launches only 1024/8 = 128 blocks, while the GPU has 58 SMs x 6 = 348 block slots, so ~2/3 of the GPU is idle; that matters most when waiting on DRAM. v3 launches 1024 blocks (all slots full, many more loads in flight) but pays two block barriers per reduction, which dominate when the data is already in L2.
+* Choice for the pipeline (Phase 2 variant 1): the pipeline runs warm (data from the previous op is in L2), so v2. Possible v4 idea (not planned): warp per row with smaller blocks (e.g. 64 threads = 2 rows) to fill all SMs.
