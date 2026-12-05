@@ -215,3 +215,15 @@ Newest entries at the bottom.
   * cold: v1 101.4 us -> v2 17.4 us [16.4, 18.4] ; v3 18.1 us [17.4, 19.5] (not different from v2 by the min/median rule)
 * v2 cold = 241 GB/s, about the DRAM ceiling (232; the write-in-L2 caveat from PR 0.6 applies). So softmax v2 is memory-bound and close to the limit.
 * Why online (v3) loses here: its advantage is one fewer read pass when the row does **not** fit in registers. At C = 128 the row fits (4 floats per lane), so v2 already reads once. v3 reads twice and does ~3 expf per value (rescale + term + final) instead of 1. Expected; it would matter for long rows or inside a fused attention kernel (the FlashAttention idea).
+
+## Session 4 (cont.) — 2026-12-05 — PR 8 (attention v2/v3, Phase 3 gate)
+
+* v2/v3: one block per (query tile, head, batch); 4 threads per query row, each owning 16 interleaved head dims (part + 4s, to avoid bank conflicts); K and V tiles in shared memory, scores in shared memory (rows padded to T + 1), key tiles past the diagonal skipped. Dynamic shared memory: 32.9 KB at tile 32, 12.4 KB... (formula `4*(2*TILE*64 + TILE*(T+1))`). v2 = tile 32, v3 = tile 16. Sources: the standard shared-memory tiling idea (CUDA C Programming Guide, matrix-multiply example) applied to Q·Kᵀ and P·V; written from that idea.
+* Job 47731 ([output](docs/env/pr8-job-47731.txt)): V1, V2, V3 PASS (max diff 1.8e-7). SASS: v1 has 13 LDL (local memory = scores[]), 0 LDS; tiled kernels have 0 LDL, 100 LDS, 8 SHFL. ptxas: no stack frame for the tiled kernels.
+* Bench, median [min, max]:
+  * warm: v1 493.4 us -> **v2 (tile 32) 66.3 us [66.2, 66.4]** (7.4x) ; v3 (tile 16) 70.6 us [70.5, 70.7]
+  * cold: v1 690.2 us -> **v2 91.1 us [84.0, 92.2]** ; v3 98.3 us [97.3, 99.3]
+  * Tile 32 is faster than tile 16 by the min/median rule, so **v2 is the choice**.
+* Why (hypotheses): K/V traffic drops ~32x (each tile loaded once per block, reused by 32 queries); scores move from local memory (LDL) to shared memory; causal tile skipping removes ~3/8 of the tiles. Limits now: occupancy is only 25% (3 blocks/SM, shared memory bound: 3 x 32.9 KB ≈ 99 KB of 100 KB) and the grid is small (T/32 x NH x B = 128 blocks for 58 SMs), with load imbalance (the last query tile does 4 key tiles, the first does 1).
+* llm.c comparison: the design noted llm.c's dev/cuda attention found tiling not paying off; I did not re-check that claim in this PR. On the L4 at T = 128 tiling wins 7.4x. To verify before the report.
+* **Phase 3 gate passed**: every V2+ test passes; `results/kernels.csv` has cpu / v1 / v2+ warm and cold for all five ops.
