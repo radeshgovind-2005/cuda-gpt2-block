@@ -5,7 +5,7 @@ A GPT-2-style transformer block (forward pass) written in CUDA. The inputs are s
 The project compares naive kernels with optimized ones, then optimizes the whole pipeline. Every change is measured and explained.
 
 * **Context:** Computação Paralela 2026/27 (NOVA FCT), Project 2. Solo work, authorized by the instructor.
-* **Status:** planning. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the plan, [`LOGS.md`](LOGS.md) for the session-by-session log, and [`docs/research/prior-art.md`](docs/research/prior-art.md) for prior work and sources.
+* **Status:** PR 0 done (starter kit imported, cluster scripts work, ceilings measured). Next: PR 0.5. See the design doc [`docs/designs/cuda-gpt2-block.md`](docs/designs/cuda-gpt2-block.md) for the plan, [`docs/ROADMAP.md`](docs/ROADMAP.md) for the course rules, [`LOGS.md`](LOGS.md) for the session-by-session log, and [`docs/research/prior-art.md`](docs/research/prior-art.md) for prior work and sources.
 
 ---
 
@@ -52,11 +52,11 @@ Measured on **2026-12-04** on node `alakazam-06`. The raw output is in [`docs/en
 
 | Measurement | Result | Why it matters |
 |---|---|---|
-| Copy kernel, 1 GiB (much larger than L2, so it goes to DRAM) | **~232 GB/s** (77% of theoretical) | The realistic ceiling for kernels limited by DRAM bandwidth. Use this, not 300 GB/s, for "% of peak". |
-| Copy kernel, 4 MiB (fits in L2, repeated) | **~1250-1450 GB/s** | Our tensors are 1-4 MB, so with repeated timing they live in L2 and run ~5-6x faster than DRAM. Timings must say whether they are "warm" (L2) or "cold" (L2 flushed). |
-| Empty kernel, back-to-back launches | **~1.4-3 us per launch** | The cost of launching a kernel. A naive elementwise kernel on 1 MB may take only a few us, so launch overhead is a large fraction. This motivates fusion and CUDA Graphs. |
+| Copy kernel, 1 GiB (much larger than L2, so it goes to DRAM) | **232.0 GB/s** (min 231.7, max 232.2; 77% of theoretical) | The realistic ceiling for kernels limited by DRAM bandwidth. Use this, not 300 GB/s, for "% of peak". |
+| Copy kernel, 4 MiB (fits in L2, repeated) | **1457 GB/s** (min 1455, max 1503) | Our tensors are 1-4 MB, so with repeated timing they live in L2 and run ~5-6x faster than DRAM. Timings must say whether they are "warm" (L2) or "cold" (L2 flushed). |
+| Empty kernel, back-to-back launches | **1.42 us per launch** (min 1.41, max 1.42) | The cost of launching a kernel. A naive elementwise kernel on 1 MB may take only a few us, so launch overhead is a large fraction. This motivates fusion and CUDA Graphs. |
 
-These are single runs. They will be re-measured with several runs and the spread reported in PR 0.
+Median of 11 runs each, measured 2026-12-05 on `alakazam-06` by [`tools/probe/ceilings.cu`](tools/probe/ceilings.cu). Raw data: [`results/ceilings.csv`](results/ceilings.csv). Writing 96 MB to flush L2 (used for "cold" timings) takes 0.42 ms.
 
 ### 2.3 Host node
 
@@ -129,7 +129,17 @@ Notes:
 * OAR writes the `-O`/`-E` files a few seconds after the job ends, so wait for the `Terminated` state before reading them.
 * The OAR docs are at https://cluster.di.fct.unl.pt/docs/usage/getting_started/. The hardware page needs a login.
 
-### 3.3 Build and run (starter kit)
+### 3.3 Build and run (scripts, from the laptop)
+
+```sh
+scripts/submit.sh all      # sync code, queue a whole-node job (modes: test|block|ceilings|all)
+scripts/fetch.sh           # later: job state, or copy results/ back and print the output
+```
+
+* The cluster accepts only whole-node jobs, and nodes can be busy for hours, so `submit.sh` returns at once. `--wait` polls instead.
+* On the node, `scripts/build.sh` builds two trees: `bin-check/` (with `-DCHECK`, for correctness) and `bin-time/` (without, for timing).
+
+### 3.4 Build and run by hand (starter kit)
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release        # GPU arch auto-detected; if not: -DCMAKE_CUDA_ARCHITECTURES=89
@@ -161,12 +171,15 @@ This project builds openly on public work, and every use is recorded.
 
 ---
 
-## 5. Repository layout (planned, after PR 0)
+## 5. Repository layout
 
 ```
 include/ src/ test/      starter kit (kernels live in src/project/, pipeline in src/assemble/)
-scripts/                 sync / build / run-on-cluster helpers
-tools/probe/             hardware probe used for section 2
+third_party/googletest/  Google Test (starter-kit submodule)
+scripts/                 sync.sh, submit.sh, oar.sh, job.sh, build.sh, fetch.sh
+tools/probe/             hardware probe and ceilings benchmark (section 2)
+docs/designs/            the design doc (the build plan)
+docs/starter-kit-README.md  the starter kit's own README
 docs/ROADMAP.md          stages, PRs, grading map
 docs/research/           prior art and sources
 docs/env/                raw environment captures

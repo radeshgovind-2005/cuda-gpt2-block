@@ -124,3 +124,15 @@ Newest entries at the bottom.
 * The cluster accepts only whole-node jobs (`'core' resource is not allowed`). All 8 alakazam nodes are held by other users' long jobs (walltimes of 100-1300 h), so a 20-minute job can wait about a day. This is a real schedule risk for every PR that needs the GPU.
 * Proof job 47702 (`all`, sha 1569729) is queued. Run `scripts/fetch.sh` once it ends.
 * Decision: no email about GPU access yet. Wait for job 47702. If the next job also waits about a day, send a short email asking for a course queue or a reserved node.
+
+### Session 3 (cont.) — 2026-12-05 — PR 0 proof
+
+**Results** (job 47702, `alakazam-06`, sha 1569729; it started at 10:48, not at the predicted 18:06)
+* Both build trees (`bin-check/`, `bin-time/`) built. Full output: [`docs/env/pr0-job-47702.txt`](docs/env/pr0-job-47702.txt).
+* Stub tests: attention, LayerNorm, residual and softmax FAIL, as expected. GELU prints FAIL but gtest reports PASS (the known kit hole; fixed in PR 0.5).
+* `block_forward 1 gpu`: FAIL (stubs), 0.18 ms. `block_forward 1 cpu`: 601 ms.
+* Ceilings, median of 11 ([`results/ceilings.csv`](results/ceilings.csv)): DRAM copy 232.0 GB/s, L2 copy 1457 GB/s, launch 1.42 us, 96 MB L2 flush 0.42 ms. Spreads are under 1% except L2 max (+3%).
+
+**Decisions**
+* README updated: measured baselines with spread, the scripts workflow (section 3.3), the real layout.
+* The wait was ~6 h, not a day, so still no email about GPU access.
