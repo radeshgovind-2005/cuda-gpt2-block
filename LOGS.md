@@ -165,3 +165,11 @@ Newest entries at the bottom.
 * One thread per row (4096 rows of 128), same three passes as the CPU reference (max, exp + sum, divide). Uses `fmaxf`/`expf`.
 * Job 47717 ([output](docs/env/pr3-job-47717.txt)): PASS, max diff 1.5e-8. Time 90.6 us (test average, warm L2). Same weak points as LayerNorm v1 (uncoalesced row reads, few threads), and it reads the row twice and writes it twice.
 * Note for the report: the pipeline never calls softmax (attention does its own), so softmax appears only in the per-kernel table.
+
+## Session 4 (cont.) — 2026-12-05 — PR 4 (attention v1, Phase 1 gate)
+
+* Attention v1: one thread per (b, h, t) query row, `scores[MAX_T]` per thread, same loops as the CPU reference. ptxas: 40 registers, **1024-byte stack frame** (scores[] is in local memory, as the design predicted), no spills.
+* **Phase 1 gate passed** (job 47718, alakazam-05, [output](docs/env/pr4-job-47718.txt)): all 5 V1 tests PASS in bin-check; `block_forward 1 gpu` PASS (max diff 8.1e-6, tol 2e-2).
+* `results/pipeline.csv` (K=11, separate processes): GPU 0.8495 ms (min 0.8489, max 0.8500); CPU 596.2 ms (min 594.1, max 599.5). Speedup ~700x. Attention is ~0.49 ms of the 0.85 ms pass (test timing), so it is the main Phase 3 target.
+* New: `scripts/measure.sh` (pipeline part; kernel part waits for the bench in PR 0.6), job modes `measure` and `ptxas`.
+* The block_forward negative (skip the last residual on timed passes) now runs in `negatives.sh`. **Surprise:** the first try "passed" because `sed` read the `*` in "ROWS * C" as a regex, so the line was never changed. Fixed with a plain-text awk replace plus a grep that fails if the edit did not apply. Re-run (job 47719, [output](docs/env/pr4-job-47719-neg.txt)): FAIL with "262144 non-finite values", 0 mismatches. That job's sha shows "-dirty" only because `results/pipeline.csv` was not committed yet.
