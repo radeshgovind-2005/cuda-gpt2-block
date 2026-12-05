@@ -173,3 +173,16 @@ Newest entries at the bottom.
 * `results/pipeline.csv` (K=11, separate processes): GPU 0.8495 ms (min 0.8489, max 0.8500); CPU 596.2 ms (min 594.1, max 599.5). Speedup ~700x. Attention is ~0.49 ms of the 0.85 ms pass (test timing), so it is the main Phase 3 target.
 * New: `scripts/measure.sh` (pipeline part; kernel part waits for the bench in PR 0.6), job modes `measure` and `ptxas`.
 * The block_forward negative (skip the last residual on timed passes) now runs in `negatives.sh`. **Surprise:** the first try "passed" because `sed` read the `*` in "ROWS * C" as a regex, so the line was never changed. Fixed with a plain-text awk replace plus a grep that fails if the edit did not apply. Re-run (job 47719, [output](docs/env/pr4-job-47719-neg.txt)): FAIL with "262144 non-finite values", 0 mismatches. That job's sha shows "-dirty" only because `results/pipeline.csv` was not committed yet.
+
+## Session 4 (cont.) — 2026-12-05 — PR 0.6 (stream launchers, bench)
+
+* `include/project_ext.h`: `*_forward_stream` (launcher + stream) and `*_kernel_info` (kernel, block, smem) for all 5 ops. The required launchers call the stream form with stream 0; unknown versions exit with an error.
+* `bench/bench_kernels.cu`: same sizes, seed and input ranges as the tests; gate = the tests' check; then cpu / warm (R=100) / cold (96 MB scratch write first) with K=11. Prints theoretical occupancy. CMake target `bench_kernels` (EXCLUDE_FROM_ALL) and an optional `-DPTXAS_VERBOSE=ON`.
+* `scripts/sass.sh` + job mode `sass`; `measure.sh` now also writes `results/kernels.csv`.
+* **Calibration** (job 47722): the bench's copy kernel gives 230.2 GB/s cold (ceilings: 232.0) and 1511 GB/s warm (ceilings: 1457, max 1503). DRAM agrees within 1%; the L2 number is ~3.5% higher, likely because the bench times 1000 launches per sample vs the probe's method. Good enough to trust the arithmetic; noted for the report.
+* **Surprises**
+  * The kit's `check_tensor` prints to stdout, which put a "[gelu] PASS" line into the CSV. Fixed by sending it to stderr during the gate (job 47720 had it; rerun 47722 is clean).
+  * The sass check first showed 0 for every pattern, which could have meant "awk never found the kernel". Added `LDG.E` as a positive control: GELU 1, residual 2, LayerNorm 145, softmax 40, attention 93 loads (job 47721), so the tool works and v1 really has no float4 loads or shuffles.
+  * Cold GELU (264 GB/s) and residual (251 GB/s) are above the 232 GB/s DRAM ceiling. Likely reason: the output writes land in L2 and reach DRAM after the timer stops. The report must say "cold" is an upper bound for write-heavy small kernels.
+  * Warm residual (1926 GB/s) is above the warm copy (1511 GB/s): 2 reads per write vs copy's 1:1. Not investigated further.
+  * The `-dirty` sha on job 47722: uncommitted results files at sync time; code was at ac4538b.
