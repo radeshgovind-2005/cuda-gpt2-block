@@ -218,7 +218,7 @@ Newest entries at the bottom.
 
 ## Session 4 (cont.) — 2026-12-05 — PR 8 (attention v2/v3, Phase 3 gate)
 
-* v2/v3: one block per (query tile, head, batch); 4 threads per query row, each owning 16 interleaved head dims (part + 4s, to avoid bank conflicts); K and V tiles in shared memory, scores in shared memory (rows padded to T + 1), key tiles past the diagonal skipped. Dynamic shared memory: 32.9 KB at tile 32, 12.4 KB... (formula `4*(2*TILE*64 + TILE*(T+1))`). v2 = tile 32, v3 = tile 16. Sources: the standard shared-memory tiling idea (CUDA C Programming Guide, matrix-multiply example) applied to Q·Kᵀ and P·V; written from that idea.
+* v2/v3: one block per (query tile, head, batch); 4 threads per query row, each owning 16 interleaved head dims (part + 4s, to avoid bank conflicts); K and V tiles in shared memory, scores in shared memory (rows padded to T + 1), key tiles past the diagonal skipped. Dynamic shared memory: 32.9 KB at tile 32, 16.4 KB at tile 16 (formula `4*(2*TILE*64 + TILE*(T+1))`). v2 = tile 32, v3 = tile 16. Sources: the standard shared-memory tiling idea (CUDA C Programming Guide, matrix-multiply example) applied to Q·Kᵀ and P·V; written from that idea.
 * Job 47731 ([output](docs/env/pr8-job-47731.txt)): V1, V2, V3 PASS (max diff 1.8e-7). SASS: v1 has 13 LDL (local memory = scores[]), 0 LDS; tiled kernels have 0 LDL, 100 LDS, 8 SHFL. ptxas: no stack frame for the tiled kernels.
 * Bench, median [min, max]:
   * warm: v1 493.4 us -> **v2 (tile 32) 66.3 us [66.2, 66.4]** (7.4x) ; v3 (tile 16) 70.6 us [70.5, 70.7]
