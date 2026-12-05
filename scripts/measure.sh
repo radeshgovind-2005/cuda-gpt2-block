@@ -30,7 +30,7 @@ measure 1 cpu
 # Kernels. Versions per op; Phase 3 PRs add theirs here.
 kcsv=results/kernels.csv
 [ -s "$kcsv" ] || echo "sha,node,date,op,version,mode,R,K,median_ms,min_ms,max_ms,bytes,gbps" > "$kcsv"
-declare -A VERSIONS=( [gelu]="1" [residual]="1" [layernorm]="1" [softmax]="1" [attention]="1" )
+declare -A VERSIONS=( [gelu]="1 2" [residual]="1 2" [layernorm]="1" [softmax]="1" [attention]="1" )
 for op in gelu residual layernorm softmax attention; do
   for v in ${VERSIONS[$op]}; do
     bin-time/bench_kernels "$op" "$v" all | tee -a "$kcsv"
