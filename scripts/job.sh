@@ -1,6 +1,6 @@
 #!/bin/bash
 # The OAR job body, run on an alakazam node. Started by scripts/oar.sh.
-# Usage: job.sh <test|block|ceilings|neg|measure|ptxas|all>
+# Usage: job.sh <test|block|ceilings|neg|measure|ptxas|sass|all>
 #   test      run every test in bin-check/ (all of them, then a summary)
 #   block     block_forward v1: gpu in bin-check/, gpu in bin-time/, cpu
 #   ceilings  measure DRAM/L2 bandwidth and launch cost -> results/ceilings.csv
@@ -39,9 +39,10 @@ fi
 if [ "$mode" = measure ] || [ "$mode" = all ]; then
   run scripts/measure.sh
 fi
-if [ "$mode" = measure ] || [ "$mode" = all ]; then
-  echo "### sass check (v1 kernels: expect 0 float4 loads, 0 shuffles)"
+if [ "$mode" = sass ] || [ "$mode" = measure ] || [ "$mode" = all ]; then
+  echo "### sass check (v1 kernels: expect some LDG.E = global loads, 0 float4 loads, 0 shuffles)"
   for k in gelu residual layernorm softmax attention; do
+    scripts/sass.sh "${k}_forward_kernel" 'LDG.E'
     scripts/sass.sh "${k}_forward_kernel" 'LDG.E.128'
     scripts/sass.sh "${k}_forward_kernel" 'SHFL'
   done
