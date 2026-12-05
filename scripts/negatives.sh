@@ -2,6 +2,7 @@
 # PR 0.5 proof: break the GELU kernel on purpose and check the hardened test
 # catches it. Runs on the node (job.sh neg). Works in a temporary copy of the
 # repo, so the broken kernels are never written to the real source tree.
+# The broken file has only version 1, so the test runs with --gtest_filter='*V1'.
 # Each case prints "expect X, got Y" and the script exits 1 if any differ.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -46,8 +47,8 @@ check_case() {
   write_gelu "$4" "$5"
   cmake --build "build-$2" --target gelu_forward_test > "neg-$1.log" 2>&1 || { echo "### $1: BUILD FAILED"; fails=1; return; }
   echo "### case $1 (bin-$2, block $4)"
-  ./bin/gelu_forward_test 2>&1 | grep -E 'FAIL|Failure|Value of|Actual|Which is|count_nonfinite|sync_ok|OK \]|PASSED|FAILED  \]' | head -12
-  local got=PASS; ./bin/gelu_forward_test > /dev/null 2>&1 || got=FAIL
+  ./bin/gelu_forward_test --gtest_filter='*V1' 2>&1 | grep -E 'FAIL|Failure|Value of|Actual|Which is|count_nonfinite|sync_ok|OK \]|PASSED|FAILED  \]' | head -12
+  local got=PASS; ./bin/gelu_forward_test --gtest_filter='*V1' > /dev/null 2>&1 || got=FAIL
   echo "### case $1: expect $3, got $got"
   [ "$got" = "$3" ] || fails=1
 }
