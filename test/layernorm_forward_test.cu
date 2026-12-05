@@ -62,3 +62,13 @@ TEST(LayernormForward, V1) {
     constexpr auto version = 1;
     layernorm_forward_test(version);
 }
+
+TEST(LayernormForward, V2) {
+    constexpr auto version = 2;
+    layernorm_forward_test(version);
+}
+
+TEST(LayernormForward, V3) {
+    constexpr auto version = 3;
+    layernorm_forward_test(version);
+}
