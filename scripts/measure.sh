@@ -27,7 +27,7 @@ measure() {
 measure 1 gpu
 measure 1 cpu
 # Pipeline variants (Phase 2): every row of VARIANTS in block_forward.cu.
-for p in 1; do measure 1 gpu "$p"; done
+for p in 1 2; do measure 1 gpu "$p"; done
 
 # Kernels. Versions per op; Phase 3 PRs add theirs here.
 kcsv=results/kernels.csv
