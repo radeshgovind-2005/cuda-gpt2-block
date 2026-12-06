@@ -9,8 +9,11 @@
 // project.h. Once you've implemented and validated your optimized kernels
 // individually, swap them in here by changing the version argument.
 //
-// Usage: block_forward [version] [gpu|cpu]
+// Usage: block_forward [version] [gpu|cpu] [pipeline-variant]
 //   version  kernel version passed to every launcher (default 1)
+//   pipeline-variant (added in Phase 2, default 0): a row of VARIANTS below.
+//            0 = the kit's pipeline with every op at `version`. For >= 1 the
+//            per-op versions come from the table and `version` is ignored.
 //   gpu      (default) time the GPU forward pass, then check its output
 //            against the CPU reference chain (the check is not timed)
 //   cpu      time the CPU reference chain only (the baseline for speedups)
@@ -145,11 +148,38 @@ static void free_gpu_buffers(const GpuBuffers &b) {
     for (float *p: all) CUDA_CHECK(cudaFree(p));
 }
 
+// ----------------------------------------------------------------------
+// Pipeline variants (Phase 2). Each row names its base row and adds one
+// change, so each speedup is measured against its base. See the design doc,
+// "Pipeline variants". Per-op versions for row 1 come from the bench
+// (results/kernels.csv, warm median) at the end of Phase 3.
+// ----------------------------------------------------------------------
+namespace {
+struct Variant {
+    int base;                        // row this one is compared with (-1: none)
+    int v_ln, v_attn, v_resid, v_gelu;
+    const char *name;
+};
+}
+static const Variant VARIANTS[] = {
+    // base  ln attn resid gelu  name
+    {-1,     0, 0,   0,    0,    "kit pipeline, all ops at <version>"},
+    { 0,     2, 2,   1,    2,    "best version per op"},
+};
+static constexpr int N_VARIANTS = sizeof(VARIANTS) / sizeof(VARIANTS[0]);
+
+// The settings one run uses: row 0 takes every op version from `version`.
+static Variant resolve_variant(int variant, int version) {
+    Variant p = VARIANTS[variant];
+    if (variant == 0) p.v_ln = p.v_attn = p.v_resid = p.v_gelu = version;
+    return p;
+}
+
 // One forward pass on the GPU. Input and weights in `d` (device
 // pointers); result left in b.resid2. Does not end with a device
 // synchronization: callers must synchronize before reading the result.
-static void gpu_forward(int version, cublasHandle_t cublas, const Params &d, const GpuBuffers &b) {
-    layernorm_forward(version, b.ln1_out, d.x, d.ln1_w, d.ln1_b, ROWS, C, EPS);
+static void gpu_forward(const Variant &p, cublasHandle_t cublas, const Params &d, const GpuBuffers &b) {
+    layernorm_forward(p.v_ln, b.ln1_out, d.x, d.ln1_w, d.ln1_b, ROWS, C, EPS);
     linear_forward_cublas(cublas, b.qkv, b.ln1_out, d.qkv_w, ROWS, C, 3 * C);
 
     // b.qkv is [ROWS, 3*C] (Q, K, V concatenated per row); attention_forward
@@ -163,21 +193,22 @@ static void gpu_forward(int version, cublasHandle_t cublas, const Params &d, con
     CUDA_CHECK(cudaMemcpy2D(b.v, C * sizeof(float), b.qkv + 2 * C, 3 * C * sizeof(float),
                             C * sizeof(float), ROWS, cudaMemcpyDeviceToDevice));
 
-    attention_forward(version, b.attn_out, b.q, b.k, b.v, B, T, NH, HS);
+    attention_forward(p.v_attn, b.attn_out, b.q, b.k, b.v, B, T, NH, HS);
     linear_forward_cublas(cublas, b.attn_proj_out, b.attn_out, d.attn_proj_w, ROWS, C, C);
-    residual_forward(version, b.resid1, d.x, b.attn_proj_out, ROWS * C);
-    layernorm_forward(version, b.ln2_out, b.resid1, d.ln2_w, d.ln2_b, ROWS, C, EPS);
+    residual_forward(p.v_resid, b.resid1, d.x, b.attn_proj_out, ROWS * C);
+    layernorm_forward(p.v_ln, b.ln2_out, b.resid1, d.ln2_w, d.ln2_b, ROWS, C, EPS);
     linear_forward_cublas(cublas, b.ffn1_out, b.ln2_out, d.ffn1_w, ROWS, C, FFN);
-    gelu_forward(version, b.gelu_out, b.ffn1_out, ROWS * FFN);
+    gelu_forward(p.v_gelu, b.gelu_out, b.ffn1_out, ROWS * FFN);
     linear_forward_cublas(cublas, b.ffn2_out, b.gelu_out, d.ffn2_w, ROWS, FFN, C);
-    residual_forward(version, b.resid2, b.resid1, b.ffn2_out, ROWS * C);
+    residual_forward(p.v_resid, b.resid2, b.resid1, b.ffn2_out, ROWS * C);
 }
 
 // Copies the inputs to the device, times the GPU forward pass and copies
 // the result back into `out` (ROWS*C floats). The timed region is the
 // forward pass only (device input -> device output): allocation, the
 // host<->device transfers and the warm-up pass are excluded.
-static void run_gpu(int version, const Params &h, float *out) {
+static void run_gpu(int version, int variant, bool show_variant, const Params &h, float *out) {
+    const Variant p = resolve_variant(variant, version);
     Params d{
         to_device(h.x, ROWS * C),
         to_device(h.ln1_w, C),
@@ -195,7 +226,7 @@ static void run_gpu(int version, const Params &h, float *out) {
     cublasCreate(&cublas);
 
     // Warm-up (untimed).
-    gpu_forward(version, cublas, d, b);
+    gpu_forward(p, cublas, d, b);
     CUDA_CHECK(cudaDeviceSynchronize());
     // The warm-up already wrote resid2. Fill it with NaN so the check below
     // judges the timed passes, not the warm-up (PR 0.5).
@@ -205,7 +236,7 @@ static void run_gpu(int version, const Params &h, float *out) {
     CUDA_CHECK(cudaEventCreate(&start));
     CUDA_CHECK(cudaEventCreate(&stop));
     CUDA_CHECK(cudaEventRecord(start));
-    for (int i = 0; i < GPU_REPS; i++) gpu_forward(version, cublas, d, b);
+    for (int i = 0; i < GPU_REPS; i++) gpu_forward(p, cublas, d, b);
     CUDA_CHECK(cudaEventRecord(stop));
     CUDA_CHECK(cudaEventSynchronize(stop));
     if (!sync_ok()) {
@@ -214,7 +245,11 @@ static void run_gpu(int version, const Params &h, float *out) {
     }
     float ms = 0;
     CUDA_CHECK(cudaEventElapsedTime(&ms, start, stop));
-    printf("GPU (version %d): %.4f ms/forward pass (avg over %d)\n", version, ms / GPU_REPS, GPU_REPS);
+    if (show_variant)  // three-argument form
+        printf("GPU (version %d, variant %d: %s; ln v%d attn v%d resid v%d gelu v%d): %.4f ms/forward pass (avg over %d)\n",
+               version, variant, p.name, p.v_ln, p.v_attn, p.v_resid, p.v_gelu, ms / GPU_REPS, GPU_REPS);
+    else               // the kit's two-argument form prints exactly the kit's line
+        printf("GPU (version %d): %.4f ms/forward pass (avg over %d)\n", version, ms / GPU_REPS, GPU_REPS);
 
     CUDA_CHECK(cudaMemcpy(out, b.resid2, ROWS * C * sizeof(float), cudaMemcpyDeviceToHost));
 
@@ -272,16 +307,21 @@ static void cpu_forward(const Params &h, float *out) {
 }
 
 static void usage(const char *prog) {
-    std::cerr << "Usage: " << prog << " [version] [gpu|cpu]" << std::endl;
+    std::cerr << "Usage: " << prog << " [version] [gpu|cpu] [pipeline-variant 0.." << N_VARIANTS - 1 << "]" << std::endl;
     std::exit(1);
 }
 
 int main(int argc, char **argv) {
-    if (argc > 3) usage(argv[0]);
+    if (argc > 4) usage(argv[0]);
     const int version = (argc > 1) ? std::stoi(argv[1]) : 1;
     std::string device = (argc > 2) ? argv[2] : "gpu";
     std::transform(device.begin(), device.end(), device.begin(), ::tolower);
     if (device != "gpu" && device != "cpu") usage(argv[0]);
+    const int variant = (argc > 3) ? std::stoi(argv[3]) : 0;
+    if (variant < 0 || variant >= N_VARIANTS) usage(argv[0]);
+    if (variant >= 1 && argc > 1)
+        std::cerr << "note: variant " << variant << " sets its own per-op versions; version " << version
+                  << " is ignored" << std::endl;
 
     // Keep the pipeline inputs reproducible; the fixed seed is intentional.
     std::srand(1234); // NOLINT(cert-msc51-cpp)
@@ -298,7 +338,7 @@ int main(int argc, char **argv) {
     }
     else {
         float *gpu_out = host_alloc(ROWS * C);
-        run_gpu(version, h, gpu_out);
+        run_gpu(version, variant, argc > 3, h, gpu_out);
 
         // Correctness check against the CPU reference (untimed).
         // Looser tolerance than the per-kernel tests (1e-3/1e-4): floating-point

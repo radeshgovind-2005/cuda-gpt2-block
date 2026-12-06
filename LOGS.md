@@ -227,3 +227,10 @@ Newest entries at the bottom.
 * Why (hypotheses): K/V traffic drops ~32x (each tile loaded once per block, reused by 32 queries); scores move from local memory (LDL) to shared memory; causal tile skipping removes ~3/8 of the tiles. Limits now: occupancy is only 25% (3 blocks/SM, shared memory bound: 3 x 32.9 KB ≈ 99 KB of 100 KB) and the grid is small (T/32 x NH x B = 128 blocks for 58 SMs), with load imbalance (the last query tile does 4 key tiles, the first does 1).
 * llm.c comparison: the design noted llm.c's dev/cuda attention found tiling not paying off; I did not re-check that claim in this PR. On the L4 at T = 128 tiling wins 7.4x. To verify before the report.
 * **Phase 3 gate passed**: every V2+ test passes; `results/kernels.csv` has cpu / v1 / v2+ warm and cold for all five ops.
+
+## Session 5 — 2026-12-06 — PR 9 (Phase 2 starts: variant table, variant 1)
+
+* `block_forward` takes an optional third argument `pipeline-variant`; a `VARIANTS` table holds each row's base and per-op versions. Variant 0 = the kit's pipeline. The two-argument form prints exactly the kit's line.
+* Variant 1 = best version per op from `results/kernels.csv` (warm median): LayerNorm v2 (3.8 us), attention v2 (66.3 us), residual **v1** (6.5 us; v2 was slower), GELU v2 (6.0 us). Caveat: the pipeline's residual is 262,144 elements, 4x smaller than the bench's, so the choice was measured at a different size.
+* Job 47732 ([output](docs/env/pr9-job-47732.txt)): all variants PASS at 2e-2. `block_forward 2 gpu` (two arguments) still PASSes with the kit's output line. Negatives: 0 mismatches (the block case's anchor line was updated for the new code).
+* `results/pipeline.csv` (K=11): variant 0 = 0.8505 ms [0.8497, 0.8511]; **variant 1 = 0.2686 ms [0.2682, 0.2691]**, 3.2x faster. CPU 601.7 ms -> GPU speedup now ~2240x.
