@@ -6,6 +6,7 @@ set(TEST_TARGETS
         layernorm_forward
         softmax_forward
         attention_forward
+        residual_layernorm_forward   # PR 11: fused kernel, not in the kit
 )
 
 foreach(TARGET_NAME ${TEST_TARGETS})
