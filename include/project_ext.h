@@ -29,3 +29,16 @@ void residual_kernel_info(int version, const void** func, int* block, size_t* sm
 void layernorm_kernel_info(int version, const void** func, int* block, size_t* smem);
 void softmax_kernel_info(int version, const void** func, int* block, size_t* smem);
 void attention_kernel_info(int version, const void** func, int* block, size_t* smem);
+
+// Fused residual + LayerNorm (added in PR 11, pipeline variant 3):
+//   resid_out = a + b;   ln_out = LayerNorm(resid_out) with weight, bias.
+// Both outputs are written: the block needs resid_out again for its last
+// residual. Same result as residual_forward then layernorm_forward.
+void residual_layernorm_forward(int version, float* d_resid_out, float* d_ln_out,
+                                const float* d_a, const float* d_b,
+                                const float* d_weight, const float* d_bias,
+                                int rows, int C, float eps);
+void residual_layernorm_forward_stream(int version, float* d_resid_out, float* d_ln_out,
+                                       const float* d_a, const float* d_b,
+                                       const float* d_weight, const float* d_bias,
+                                       int rows, int C, float eps, cudaStream_t stream);
