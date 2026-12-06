@@ -158,13 +158,15 @@ namespace {
 struct Variant {
     int base;                        // row this one is compared with (-1: none)
     int v_ln, v_attn, v_resid, v_gelu;
+    bool qkv_sliced;                 // Q, K, V as three GEMMs (no qkv buffer, no copies)
     const char *name;
 };
 }
 static const Variant VARIANTS[] = {
-    // base  ln attn resid gelu  name
-    {-1,     0, 0,   0,    0,    "kit pipeline, all ops at <version>"},
-    { 0,     2, 2,   1,    2,    "best version per op"},
+    // base  ln attn resid gelu  sliced  name
+    {-1,     0, 0,   0,    0,    false,  "kit pipeline, all ops at <version>"},
+    { 0,     2, 2,   1,    2,    false,  "best version per op"},
+    { 1,     2, 2,   1,    2,    true,   "QKV as three sliced GEMMs"},
 };
 static constexpr int N_VARIANTS = sizeof(VARIANTS) / sizeof(VARIANTS[0]);
 
@@ -180,6 +182,14 @@ static Variant resolve_variant(int variant, int version) {
 // synchronization: callers must synchronize before reading the result.
 static void gpu_forward(const Variant &p, cublasHandle_t cublas, const Params &d, const GpuBuffers &b) {
     layernorm_forward(p.v_ln, b.ln1_out, d.x, d.ln1_w, d.ln1_b, ROWS, C, EPS);
+    if (p.qkv_sliced) {
+        // qkv_w is [3C, C] row-major: rows 0..C-1 make Q, C..2C-1 make K,
+        // 2C..3C-1 make V. Each slice is itself a [C, C] weight matrix, so
+        // three GEMMs write Q, K and V straight into their own buffers.
+        linear_forward_cublas(cublas, b.q, b.ln1_out, d.qkv_w + 0 * C * C, ROWS, C, C);
+        linear_forward_cublas(cublas, b.k, b.ln1_out, d.qkv_w + 1 * C * C, ROWS, C, C);
+        linear_forward_cublas(cublas, b.v, b.ln1_out, d.qkv_w + 2 * C * C, ROWS, C, C);
+    } else {
     linear_forward_cublas(cublas, b.qkv, b.ln1_out, d.qkv_w, ROWS, C, 3 * C);
 
     // b.qkv is [ROWS, 3*C] (Q, K, V concatenated per row); attention_forward
@@ -192,6 +202,7 @@ static void gpu_forward(const Variant &p, cublasHandle_t cublas, const Params &d
                             C * sizeof(float), ROWS, cudaMemcpyDeviceToDevice));
     CUDA_CHECK(cudaMemcpy2D(b.v, C * sizeof(float), b.qkv + 2 * C, 3 * C * sizeof(float),
                             C * sizeof(float), ROWS, cudaMemcpyDeviceToDevice));
+    }
 
     attention_forward(p.v_attn, b.attn_out, b.q, b.k, b.v, B, T, NH, HS);
     linear_forward_cublas(cublas, b.attn_proj_out, b.attn_out, d.attn_proj_w, ROWS, C, C);
@@ -246,8 +257,9 @@ static void run_gpu(int version, int variant, bool show_variant, const Params &h
     float ms = 0;
     CUDA_CHECK(cudaEventElapsedTime(&ms, start, stop));
     if (show_variant)  // three-argument form
-        printf("GPU (version %d, variant %d: %s; ln v%d attn v%d resid v%d gelu v%d): %.4f ms/forward pass (avg over %d)\n",
-               version, variant, p.name, p.v_ln, p.v_attn, p.v_resid, p.v_gelu, ms / GPU_REPS, GPU_REPS);
+        printf("GPU (version %d, variant %d: %s; ln v%d attn v%d resid v%d gelu v%d%s): %.4f ms/forward pass (avg over %d)\n",
+               version, variant, p.name, p.v_ln, p.v_attn, p.v_resid, p.v_gelu, p.qkv_sliced ? ", sliced QKV" : "",
+               ms / GPU_REPS, GPU_REPS);
     else               // the kit's two-argument form prints exactly the kit's line
         printf("GPU (version %d): %.4f ms/forward pass (avg over %d)\n", version, ms / GPU_REPS, GPU_REPS);
 
