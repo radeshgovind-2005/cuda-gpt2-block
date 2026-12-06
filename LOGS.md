@@ -234,3 +234,12 @@ Newest entries at the bottom.
 * Variant 1 = best version per op from `results/kernels.csv` (warm median): LayerNorm v2 (3.8 us), attention v2 (66.3 us), residual **v1** (6.5 us; v2 was slower), GELU v2 (6.0 us). Caveat: the pipeline's residual is 262,144 elements, 4x smaller than the bench's, so the choice was measured at a different size.
 * Job 47732 ([output](docs/env/pr9-job-47732.txt)): all variants PASS at 2e-2. `block_forward 2 gpu` (two arguments) still PASSes with the kit's output line. Negatives: 0 mismatches (the block case's anchor line was updated for the new code).
 * `results/pipeline.csv` (K=11): variant 0 = 0.8505 ms [0.8497, 0.8511]; **variant 1 = 0.2686 ms [0.2682, 0.2691]**, 3.2x faster. CPU 601.7 ms -> GPU speedup now ~2240x.
+
+## Session 5 (cont.) — 2026-12-06 — PR 10 (variant 2: sliced QKV)
+
+* Variant 2 = variant 1 + QKV as three cuBLAS GEMMs on row slices of `qkv_w` (`d.qkv_w + i*C*C`), writing Q, K, V straight into their buffers; no `qkv` buffer and no `cudaMemcpy2D`.
+* Job 47738 (alakazam-08, GPU 0: NVIDIA L4; [output](docs/env/pr10-job-47738.txt)): PASS (max diff 8.6e-6).
+* pipeline.csv (K=11): variant 1 = 0.2665 ms [0.2659, 0.2669]; **variant 2 = 0.2779 ms [0.2769, 0.2784]: slower by ~11 us** (negative result, kept).
+* Why (hypothesis): one [1024 x 768] GEMM becomes three [1024 x 256] GEMMs. Each is a small problem that fills the GPU less well, and there are 2 more launches. The three copies it removes are only 1 MB each and run from L2, so they cost less than that. 
+* Per the design rule: variant 3 now takes **variant 1** as its base. Variant 4 (streams) still uses the sliced calls, because running Q, K, V on three streams needs them.
+* First job on alakazam-08 (all earlier Phase 2/3 jobs ran on -05/-06). Same GPU model; variant 0 and 1 times match the earlier node within 1%.
