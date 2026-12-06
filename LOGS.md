@@ -243,3 +243,19 @@ Newest entries at the bottom.
 * Why (hypothesis): one [1024 x 768] GEMM becomes three [1024 x 256] GEMMs. Each is a small problem that fills the GPU less well, and there are 2 more launches. The three copies it removes are only 1 MB each and run from L2, so they cost less than that. 
 * Per the design rule: variant 3 now takes **variant 1** as its base. Variant 4 (streams) still uses the sliced calls, because running Q, K, V on three streams needs them.
 * First job on alakazam-08 (all earlier Phase 2/3 jobs ran on -05/-06). Same GPU model; variant 0 and 1 times match the earlier node within 1%.
+
+## Session 5 (cont.) — 2026-12-06 — sources checked for PRs 8 and 10
+
+Read from the llm.c source on GitHub (master), 2026-12-06:
+* **QKV (PR 10):** `train_gpt2.cu` does QKV as **one** matmul with 3*C outputs: `matmul_forward_cublaslt(..., l_qkvw, l_qkvb, B, T, C, 3*C, ...)`, and the q/k/v split happens inside `attention_forward`. So llm.c keeps the single GEMM too, which matches our result that three sliced GEMMs are slower. It is a design choice there, **not** a published measurement of the sliced alternative. No NVIDIA blog source checked for this.
+* **Tiled attention (PR 8, the open gap):** `dev/cuda/attention_forward.cu` header says: "sadly, this flash attention version seems about 3X slower than the naive version" (its v2), and its v3 (cuBLAS-based) is "~20X faster than (1)". Their slow version is a flash-attention-style kernel, not the same as our shared-memory tiling, and no hardware is given. On the L4 at T = 128 our tiled v2 is 7.4x faster than our naive v1. The report states both and says they are different kernels.
+
+## Session 5 (cont.) — 2026-12-06 — PR 11 (variant 3: fused residual + LayerNorm)
+
+* New kernel `fused_resid_ln_kernel` (`src/project/residual_layernorm_forward.cu`, declared in `project_ext.h`): LayerNorm v2's layout (one warp per row, 8 values per lane in registers, shuffle reductions) with the residual add in front. It writes both `resid1` (still needed by the last residual) and `ln2_out`. Memory passes over the [1024 x 256] tensor drop from 5 to 4 and launches from 2 to 1. Idea: map fusion (Lecture 03, slide 14); llm.c has a fused residual + LayerNorm kernel too (`fused_residual_forward` in `dev/cuda`), not read for this PR, so not checked against ours.
+* Kernel name chosen so `scripts/sass.sh`'s substring match for `layernorm_forward_kernelP` does not also count it.
+* New test `residual_layernorm_forward_test` (kit layout + PR 0.5 hardening, both outputs NaN-filled and checked). Variant 3's base is **1**, not 2 (PR 10: 2 was slower).
+* Job 47740 (alakazam-08, [output](docs/env/pr11-job-47740.txt)): every test PASS; fused test resid max diff 0, LN max diff 1.4e-6; `block_forward 1 gpu 3` PASS (max diff 9.1e-6). Negatives as expected. SASS: 32 LDG.E, 10 SHFL, 0 LDL; ptxas 26 registers, no spills.
+* pipeline.csv (K=11): variant 1 = 0.2674 ms [0.2671, 0.2678]; **variant 3 = 0.2651 ms [0.2644, 0.2655]**: faster by the min/median rule (median below variant 1's min), ~2.3 us or ~0.9%.
+* Why so small: the two fused kernels were ~4 + ~4 us of a 267 us pass, both from L2. The fused kernel takes 4.6 us in its test (100 launches), so the saving is about one launch plus one 1 MB L2 read. Attention (~66 us) and the GEMMs dominate, so fusion of small ops cannot move the total much (Amdahl).
+* Gap: no bench row (warm/cold) for the fused kernel; its only kernel timing is the test's average. The other fusion candidate (GELU into the FFN1 GEMM epilogue) needs cuBLASLt and was not tried.

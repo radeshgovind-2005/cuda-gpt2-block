@@ -65,6 +65,7 @@ set(KERNEL_SRCS
         src/project/layernorm_forward.cu
         src/project/softmax_forward.cu
         src/project/attention_forward.cu
+        src/project/residual_layernorm_forward.cu   # PR 11
 )
 
 add_executable(block_forward

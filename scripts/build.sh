@@ -10,7 +10,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 targets="gelu_forward_test residual_forward_test layernorm_forward_test"
-targets="$targets softmax_forward_test attention_forward_test block_forward bench_kernels"
+targets="$targets softmax_forward_test attention_forward_test residual_layernorm_forward_test"
+targets="$targets block_forward bench_kernels"
 
 build_tree() {
   local name=$1; shift

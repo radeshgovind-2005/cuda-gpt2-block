@@ -30,6 +30,7 @@
 #include "rng.h"
 #include "linear_forward.h"
 #include "check_ext.h"
+#include "project_ext.h"
 
 // Model sizes (the assignment's reference model).
 static constexpr int B = 8, T = 128, C = 256, NH = 4, HS = C / NH, FFN = 4 * C;
@@ -159,14 +160,18 @@ struct Variant {
     int base;                        // row this one is compared with (-1: none)
     int v_ln, v_attn, v_resid, v_gelu;
     bool qkv_sliced;                 // Q, K, V as three GEMMs (no qkv buffer, no copies)
+    bool fuse_resid_ln;              // first residual + LN2 as one kernel (PR 11)
     const char *name;
 };
 }
 static const Variant VARIANTS[] = {
-    // base  ln attn resid gelu  sliced  name
-    {-1,     0, 0,   0,    0,    false,  "kit pipeline, all ops at <version>"},
-    { 0,     2, 2,   1,    2,    false,  "best version per op"},
-    { 1,     2, 2,   1,    2,    true,   "QKV as three sliced GEMMs"},
+    // base  ln attn resid gelu  sliced fused  name
+    {-1,     0, 0,   0,    0,    false, false, "kit pipeline, all ops at <version>"},
+    { 0,     2, 2,   1,    2,    false, false, "best version per op"},
+    { 1,     2, 2,   1,    2,    true,  false, "QKV as three sliced GEMMs"},
+    // Base 1, not 2: variant 2 was slower than 1 (PR 10), and the design's
+    // rule says variant 3 builds on the faster of the two.
+    { 1,     2, 2,   1,    2,    false, true,  "fused residual + LayerNorm"},
 };
 static constexpr int N_VARIANTS = sizeof(VARIANTS) / sizeof(VARIANTS[0]);
 
@@ -206,8 +211,15 @@ static void gpu_forward(const Variant &p, cublasHandle_t cublas, const Params &d
 
     attention_forward(p.v_attn, b.attn_out, b.q, b.k, b.v, B, T, NH, HS);
     linear_forward_cublas(cublas, b.attn_proj_out, b.attn_out, d.attn_proj_w, ROWS, C, C);
-    residual_forward(p.v_resid, b.resid1, d.x, b.attn_proj_out, ROWS * C);
-    layernorm_forward(p.v_ln, b.ln2_out, b.resid1, d.ln2_w, d.ln2_b, ROWS, C, EPS);
+    if (p.fuse_resid_ln) {
+        // One kernel writes both resid1 (needed by the last residual) and
+        // ln2_out, so resid1 is not read back from memory for the LayerNorm.
+        residual_layernorm_forward(1, b.resid1, b.ln2_out, d.x, b.attn_proj_out,
+                                   d.ln2_w, d.ln2_b, ROWS, C, EPS);
+    } else {
+        residual_forward(p.v_resid, b.resid1, d.x, b.attn_proj_out, ROWS * C);
+        layernorm_forward(p.v_ln, b.ln2_out, b.resid1, d.ln2_w, d.ln2_b, ROWS, C, EPS);
+    }
     linear_forward_cublas(cublas, b.ffn1_out, b.ln2_out, d.ffn1_w, ROWS, C, FFN);
     gelu_forward(p.v_gelu, b.gelu_out, b.ffn1_out, ROWS * FFN);
     linear_forward_cublas(cublas, b.ffn2_out, b.gelu_out, d.ffn2_w, ROWS, FFN, C);
@@ -257,8 +269,9 @@ static void run_gpu(int version, int variant, bool show_variant, const Params &h
     float ms = 0;
     CUDA_CHECK(cudaEventElapsedTime(&ms, start, stop));
     if (show_variant)  // three-argument form
-        printf("GPU (version %d, variant %d: %s; ln v%d attn v%d resid v%d gelu v%d%s): %.4f ms/forward pass (avg over %d)\n",
+        printf("GPU (version %d, variant %d: %s; ln v%d attn v%d resid v%d gelu v%d%s%s): %.4f ms/forward pass (avg over %d)\n",
                version, variant, p.name, p.v_ln, p.v_attn, p.v_resid, p.v_gelu, p.qkv_sliced ? ", sliced QKV" : "",
+               p.fuse_resid_ln ? ", fused resid+LN2" : "",
                ms / GPU_REPS, GPU_REPS);
     else               // the kit's two-argument form prints exactly the kit's line
         printf("GPU (version %d): %.4f ms/forward pass (avg over %d)\n", version, ms / GPU_REPS, GPU_REPS);

@@ -26,7 +26,7 @@ if [ "$mode" = block ] || [ "$mode" = all ]; then
   run bin-time/block_forward 1 gpu
   run bin-time/block_forward 1 cpu
   run bin-check/block_forward 2 gpu        # two-argument form: must behave as the kit's
-  for p in 1 2; do run bin-check/block_forward 1 gpu "$p"; done   # every pipeline variant
+  for p in 1 2 3; do run bin-check/block_forward 1 gpu "$p"; done   # every pipeline variant
 fi
 if [ "$mode" = ceilings ] || [ "$mode" = all ]; then
   mkdir -p results
@@ -45,7 +45,7 @@ if [ "$mode" = sass ] || [ "$mode" = measure ] || [ "$mode" = all ]; then
   echo "### sass check (v1 kernels: expect some LDG.E = global loads, 0 float4 loads, 0 shuffles)"
   # Mangled names: v1 is "<op>_forward_kernelP..." and vN is "<op>_forward_kernelN...".
   for k in gelu_forward_kernelP gelu_forward_kernel2 residual_forward_kernelP residual_forward_kernel2 \
-           layernorm_forward_kernelP layernorm_forward_kernel2 layernorm_forward_kernel3 softmax_forward_kernelP softmax_forward_kernel2 softmax_forward_kernel3 attention_forward_kernelP attention_forward_kernel_tiledILi32 attention_forward_kernel_tiledILi16; do
+           layernorm_forward_kernelP layernorm_forward_kernel2 layernorm_forward_kernel3 softmax_forward_kernelP softmax_forward_kernel2 softmax_forward_kernel3 attention_forward_kernelP attention_forward_kernel_tiledILi32 attention_forward_kernel_tiledILi16 fused_resid_ln_kernel; do
     for pat in 'LDG.E' 'LDG.E.128' 'STG.E.128' 'SHFL' 'LDS' 'LDL'; do scripts/sass.sh "$k" "$pat"; done
   done
 fi
