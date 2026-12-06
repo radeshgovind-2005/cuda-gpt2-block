@@ -161,17 +161,22 @@ struct Variant {
     int v_ln, v_attn, v_resid, v_gelu;
     bool qkv_sliced;                 // Q, K, V as three GEMMs (no qkv buffer, no copies)
     bool fuse_resid_ln;              // first residual + LN2 as one kernel (PR 11)
+    bool qkv_streams;                // Q, K, V GEMMs on three streams (PR 12; needs qkv_sliced)
     const char *name;
 };
 }
 static const Variant VARIANTS[] = {
-    // base  ln attn resid gelu  sliced fused  name
-    {-1,     0, 0,   0,    0,    false, false, "kit pipeline, all ops at <version>"},
-    { 0,     2, 2,   1,    2,    false, false, "best version per op"},
-    { 1,     2, 2,   1,    2,    true,  false, "QKV as three sliced GEMMs"},
+    // base  ln attn resid gelu  sliced fused  streams  name
+    {-1,     0, 0,   0,    0,    false, false, false,   "kit pipeline, all ops at <version>"},
+    { 0,     2, 2,   1,    2,    false, false, false,   "best version per op"},
+    { 1,     2, 2,   1,    2,    true,  false, false,   "QKV as three sliced GEMMs"},
     // Base 1, not 2: variant 2 was slower than 1 (PR 10), and the design's
     // rule says variant 3 builds on the faster of the two.
-    { 1,     2, 2,   1,    2,    false, true,  "fused residual + LayerNorm"},
+    { 1,     2, 2,   1,    2,    false, true,  false,   "fused residual + LayerNorm"},
+    // Streams need three separate GEMMs to overlap, so variant 4 turns on
+    // slicing and streams together (variant 3 did not slice). Design doc,
+    // "Pipeline variants", row 4.
+    { 3,     2, 2,   1,    2,    true,  true,  true,    "Q, K, V GEMMs on three streams"},
 };
 static constexpr int N_VARIANTS = sizeof(VARIANTS) / sizeof(VARIANTS[0]);
 
@@ -182,20 +187,80 @@ static Variant resolve_variant(int variant, int version) {
     return p;
 }
 
+// Where the work of one pass goes (PR 12). Without streams, s0 is the
+// legacy default stream (0) and h0 the only cuBLAS handle, so variants 0-3
+// run exactly as before. With streams, s0/s1/s2 are non-blocking streams
+// (they do not wait for the legacy default stream), each with its own
+// cuBLAS handle, and three events fork K and V off s0 and join them back.
+namespace {
+struct Exec {
+    cudaStream_t s0, s1, s2;
+    cublasHandle_t h0, h1, h2;
+    cudaEvent_t fork, k_done, v_done;
+    bool streams;
+};
+}
+
+static Exec make_exec(bool streams) {
+    Exec e{};
+    e.streams = streams;
+    cublasCreate(&e.h0);
+    if (!streams) return e;  // s0 = 0, the legacy default stream
+    cudaStream_t *ss[] = {&e.s0, &e.s1, &e.s2};
+    for (cudaStream_t *s: ss) CUDA_CHECK(cudaStreamCreateWithFlags(s, cudaStreamNonBlocking));
+    cublasCreate(&e.h1);
+    cublasCreate(&e.h2);
+    cublasSetStream(e.h0, e.s0);
+    cublasSetStream(e.h1, e.s1);
+    cublasSetStream(e.h2, e.s2);
+    // Events used only for ordering, not timing: DisableTiming makes them cheaper.
+    cudaEvent_t *es[] = {&e.fork, &e.k_done, &e.v_done};
+    for (cudaEvent_t *ev: es) CUDA_CHECK(cudaEventCreateWithFlags(ev, cudaEventDisableTiming));
+    return e;
+}
+
+static void free_exec(const Exec &e) {
+    cublasDestroy(e.h0);
+    if (!e.streams) return;
+    cublasDestroy(e.h1);
+    cublasDestroy(e.h2);
+    cudaStream_t ss[] = {e.s0, e.s1, e.s2};
+    for (cudaStream_t s: ss) CUDA_CHECK(cudaStreamDestroy(s));
+    cudaEvent_t es[] = {e.fork, e.k_done, e.v_done};
+    for (cudaEvent_t ev: es) CUDA_CHECK(cudaEventDestroy(ev));
+}
+
 // One forward pass on the GPU. Input and weights in `d` (device
-// pointers); result left in b.resid2. Does not end with a device
-// synchronization: callers must synchronize before reading the result.
-static void gpu_forward(const Variant &p, cublasHandle_t cublas, const Params &d, const GpuBuffers &b) {
-    layernorm_forward(p.v_ln, b.ln1_out, d.x, d.ln1_w, d.ln1_b, ROWS, C, EPS);
+// pointers); result left in b.resid2. Every op is queued on e.s0 except the
+// K and V GEMMs when streams are on. Does not end with a synchronization:
+// callers must synchronize before reading the result.
+static void gpu_forward(const Variant &p, const Exec &e, const Params &d, const GpuBuffers &b) {
+    const cudaStream_t s0 = e.s0;
+    layernorm_forward_stream(p.v_ln, b.ln1_out, d.x, d.ln1_w, d.ln1_b, ROWS, C, EPS, s0);
     if (p.qkv_sliced) {
         // qkv_w is [3C, C] row-major: rows 0..C-1 make Q, C..2C-1 make K,
         // 2C..3C-1 make V. Each slice is itself a [C, C] weight matrix, so
         // three GEMMs write Q, K and V straight into their own buffers.
-        linear_forward_cublas(cublas, b.q, b.ln1_out, d.qkv_w + 0 * C * C, ROWS, C, C);
-        linear_forward_cublas(cublas, b.k, b.ln1_out, d.qkv_w + 1 * C * C, ROWS, C, C);
-        linear_forward_cublas(cublas, b.v, b.ln1_out, d.qkv_w + 2 * C * C, ROWS, C, C);
+        // With streams: fork after LN1 (s1, s2 wait for ln1_out), Q on s0,
+        // K on s1, V on s2, then s0 waits for both before attention.
+        if (p.qkv_streams) {
+            CUDA_CHECK(cudaEventRecord(e.fork, s0));
+            CUDA_CHECK(cudaStreamWaitEvent(e.s1, e.fork, 0));
+            CUDA_CHECK(cudaStreamWaitEvent(e.s2, e.fork, 0));
+        }
+        const cublasHandle_t hk = p.qkv_streams ? e.h1 : e.h0;
+        const cublasHandle_t hv = p.qkv_streams ? e.h2 : e.h0;
+        linear_forward_cublas(e.h0, b.q, b.ln1_out, d.qkv_w + 0 * C * C, ROWS, C, C);
+        linear_forward_cublas(hk,   b.k, b.ln1_out, d.qkv_w + 1 * C * C, ROWS, C, C);
+        linear_forward_cublas(hv,   b.v, b.ln1_out, d.qkv_w + 2 * C * C, ROWS, C, C);
+        if (p.qkv_streams) {
+            CUDA_CHECK(cudaEventRecord(e.k_done, e.s1));
+            CUDA_CHECK(cudaEventRecord(e.v_done, e.s2));
+            CUDA_CHECK(cudaStreamWaitEvent(s0, e.k_done, 0));
+            CUDA_CHECK(cudaStreamWaitEvent(s0, e.v_done, 0));
+        }
     } else {
-    linear_forward_cublas(cublas, b.qkv, b.ln1_out, d.qkv_w, ROWS, C, 3 * C);
+    linear_forward_cublas(e.h0, b.qkv, b.ln1_out, d.qkv_w, ROWS, C, 3 * C);
 
     // b.qkv is [ROWS, 3*C] (Q, K, V concatenated per row); attention_forward
     // expects each of Q/K/V as its own contiguous [ROWS, C] buffer, so pull
@@ -209,21 +274,21 @@ static void gpu_forward(const Variant &p, cublasHandle_t cublas, const Params &d
                             C * sizeof(float), ROWS, cudaMemcpyDeviceToDevice));
     }
 
-    attention_forward(p.v_attn, b.attn_out, b.q, b.k, b.v, B, T, NH, HS);
-    linear_forward_cublas(cublas, b.attn_proj_out, b.attn_out, d.attn_proj_w, ROWS, C, C);
+    attention_forward_stream(p.v_attn, b.attn_out, b.q, b.k, b.v, B, T, NH, HS, s0);
+    linear_forward_cublas(e.h0, b.attn_proj_out, b.attn_out, d.attn_proj_w, ROWS, C, C);
     if (p.fuse_resid_ln) {
         // One kernel writes both resid1 (needed by the last residual) and
         // ln2_out, so resid1 is not read back from memory for the LayerNorm.
-        residual_layernorm_forward(1, b.resid1, b.ln2_out, d.x, b.attn_proj_out,
-                                   d.ln2_w, d.ln2_b, ROWS, C, EPS);
+        residual_layernorm_forward_stream(1, b.resid1, b.ln2_out, d.x, b.attn_proj_out,
+                                          d.ln2_w, d.ln2_b, ROWS, C, EPS, s0);
     } else {
-        residual_forward(p.v_resid, b.resid1, d.x, b.attn_proj_out, ROWS * C);
-        layernorm_forward(p.v_ln, b.ln2_out, b.resid1, d.ln2_w, d.ln2_b, ROWS, C, EPS);
+        residual_forward_stream(p.v_resid, b.resid1, d.x, b.attn_proj_out, ROWS * C, s0);
+        layernorm_forward_stream(p.v_ln, b.ln2_out, b.resid1, d.ln2_w, d.ln2_b, ROWS, C, EPS, s0);
     }
-    linear_forward_cublas(cublas, b.ffn1_out, b.ln2_out, d.ffn1_w, ROWS, C, FFN);
-    gelu_forward(p.v_gelu, b.gelu_out, b.ffn1_out, ROWS * FFN);
-    linear_forward_cublas(cublas, b.ffn2_out, b.gelu_out, d.ffn2_w, ROWS, FFN, C);
-    residual_forward(p.v_resid, b.resid2, b.resid1, b.ffn2_out, ROWS * C);
+    linear_forward_cublas(e.h0, b.ffn1_out, b.ln2_out, d.ffn1_w, ROWS, C, FFN);
+    gelu_forward_stream(p.v_gelu, b.gelu_out, b.ffn1_out, ROWS * FFN, s0);
+    linear_forward_cublas(e.h0, b.ffn2_out, b.gelu_out, d.ffn2_w, ROWS, FFN, C);
+    residual_forward_stream(p.v_resid, b.resid2, b.resid1, b.ffn2_out, ROWS * C, s0);
 }
 
 // Copies the inputs to the device, times the GPU forward pass and copies
@@ -245,22 +310,26 @@ static void run_gpu(int version, int variant, bool show_variant, const Params &h
     };
     GpuBuffers b = make_gpu_buffers();
 
-    cublasHandle_t cublas;
-    cublasCreate(&cublas);
+    // Streams, handles and events are created here, outside the timed region.
+    const Exec e = make_exec(p.qkv_streams);
 
     // Warm-up (untimed).
-    gpu_forward(p, cublas, d, b);
+    gpu_forward(p, e, d, b);
     CUDA_CHECK(cudaDeviceSynchronize());
     // The warm-up already wrote resid2. Fill it with NaN so the check below
-    // judges the timed passes, not the warm-up (PR 0.5).
+    // judges the timed passes, not the warm-up (PR 0.5). The fill runs on the
+    // legacy default stream, which a non-blocking s0 does not wait for, so
+    // wait for it here.
     fill_nan_device(b.resid2, ROWS * C);
+    CUDA_CHECK(cudaDeviceSynchronize());
 
+    // The timing events go on s0: every pass starts there and joins back there.
     cudaEvent_t start, stop;
     CUDA_CHECK(cudaEventCreate(&start));
     CUDA_CHECK(cudaEventCreate(&stop));
-    CUDA_CHECK(cudaEventRecord(start));
-    for (int i = 0; i < GPU_REPS; i++) gpu_forward(p, cublas, d, b);
-    CUDA_CHECK(cudaEventRecord(stop));
+    CUDA_CHECK(cudaEventRecord(start, e.s0));
+    for (int i = 0; i < GPU_REPS; i++) gpu_forward(p, e, d, b);
+    CUDA_CHECK(cudaEventRecord(stop, e.s0));
     CUDA_CHECK(cudaEventSynchronize(stop));
     if (!sync_ok()) {
         printf("[block_forward (end-to-end)] FAIL  (CUDA error during the timed passes)\n");
@@ -269,9 +338,9 @@ static void run_gpu(int version, int variant, bool show_variant, const Params &h
     float ms = 0;
     CUDA_CHECK(cudaEventElapsedTime(&ms, start, stop));
     if (show_variant)  // three-argument form
-        printf("GPU (version %d, variant %d: %s; ln v%d attn v%d resid v%d gelu v%d%s%s): %.4f ms/forward pass (avg over %d)\n",
+        printf("GPU (version %d, variant %d: %s; ln v%d attn v%d resid v%d gelu v%d%s%s%s): %.4f ms/forward pass (avg over %d)\n",
                version, variant, p.name, p.v_ln, p.v_attn, p.v_resid, p.v_gelu, p.qkv_sliced ? ", sliced QKV" : "",
-               p.fuse_resid_ln ? ", fused resid+LN2" : "",
+               p.fuse_resid_ln ? ", fused resid+LN2" : "", p.qkv_streams ? ", 3 streams" : "",
                ms / GPU_REPS, GPU_REPS);
     else               // the kit's two-argument form prints exactly the kit's line
         printf("GPU (version %d): %.4f ms/forward pass (avg over %d)\n", version, ms / GPU_REPS, GPU_REPS);
@@ -280,7 +349,7 @@ static void run_gpu(int version, int variant, bool show_variant, const Params &h
 
     CUDA_CHECK(cudaEventDestroy(start));
     CUDA_CHECK(cudaEventDestroy(stop));
-    cublasDestroy(cublas);
+    free_exec(e);
     free_gpu_buffers(b);
     float *params[] = {
         d.x, d.ln1_w, d.ln1_b, d.qkv_w, d.attn_proj_w,
