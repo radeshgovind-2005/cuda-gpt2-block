@@ -17,7 +17,9 @@ stats() { printf '%s\n' $1 | sort -g | awk '{a[NR]=$1} END {printf "%s,%s,%s", a
 measure() {
   local vals="" hosts="" out v hv
   for _ in $(seq $K); do
-    out=$(bin-time/block_forward "$1" "$2" ${3:+"$3"} 2>/dev/null)
+    # A run that fails its correctness check exits non-zero: never record its time.
+    out=$(bin-time/block_forward "$1" "$2" ${3:+"$3"} 2>/dev/null) \
+      || { echo "block_forward $1 $2 ${3:-} failed its check; no row written" >&2; exit 1; }
     v=$(printf '%s\n' "$out" | sed -n 's/.*: \([0-9.]*\) ms\/forward pass.*/\1/p')
     [ -n "$v" ] || { echo "no time parsed for block_forward $1 $2 ${3:-}" >&2; exit 1; }
     vals="$vals $v"

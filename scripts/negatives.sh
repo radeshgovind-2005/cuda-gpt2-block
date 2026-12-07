@@ -78,12 +78,15 @@ if cmake --build build-time --target block_forward > neg-block.log 2>&1; then
   [ "$got" = FAIL ] || fails=1
   # Same broken pass on variant 4 (PR 12): three non-blocking streams. Catches a
   # NaN fill that is not ordered before the timed passes on s0.
-  got=PASS; ./bin/block_forward 1 gpu 4 > /dev/null 2>&1 || got=FAIL
+  # FAIL must come from the NaN check, not from a crash or a capture error.
+  got=PASS; ./bin/block_forward 1 gpu 4 > neg-v4.log 2>&1 || got=FAIL
+  grep -q 'non-finite' neg-v4.log || got="$got (but no non-finite message)"
   echo "### case block_skip_last_residual variant 4: expect FAIL, got $got"
   [ "$got" = FAIL ] || fails=1
   # And on variant 5 (PR 13): the graph is captured from the second call of
   # the pass, which skips the residual, so every replay must leave NaN behind.
-  got=PASS; ./bin/block_forward 1 gpu 5 > /dev/null 2>&1 || got=FAIL
+  got=PASS; ./bin/block_forward 1 gpu 5 > neg-v5.log 2>&1 || got=FAIL
+  grep -q 'non-finite' neg-v5.log || got="$got (but no non-finite message)"
   echo "### case block_skip_last_residual variant 5: expect FAIL, got $got"
   [ "$got" = FAIL ] || fails=1
 else echo "### block case: BUILD FAILED"; fails=1; fi

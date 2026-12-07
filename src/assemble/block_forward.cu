@@ -224,16 +224,17 @@ struct Exec {
     cublasHandle_t h0, h1, h2;
     cudaEvent_t fork, k_done, v_done;
     bool streams;
-    void *ws[3];  // cuBLAS workspaces we own, for graph capture (PR 13); else null
+    void *ws[3];  // cuBLAS workspaces we own (PR 13), with streams; else null
 };
 }
 
-// cuBLAS docs (2.1.12, "CUDA Graphs Support"): a handle without a user
-// workspace allocates one each time it is captured into a new graph, so the
-// docs recommend giving it one with cublasSetWorkspace, at least 4 MiB.
+// cuBLAS docs ("CUDA Graphs Support"): a handle without a user workspace
+// allocates one each time it is captured into a new graph, so the docs
+// recommend giving it one with cublasSetWorkspace, at least 4 MiB. Variants 4
+// and 5 both get them (PR 13 review), so the two differ only by the graph.
 static constexpr size_t CUBLAS_WS_BYTES = 4u << 20;
 
-static Exec make_exec(bool streams, bool graph) {
+static Exec make_exec(bool streams) {
     Exec e{};
     e.streams = streams;
     CUBLAS_OK(cublasCreate(&e.h0));
@@ -245,8 +246,8 @@ static Exec make_exec(bool streams, bool graph) {
     CUBLAS_OK(cublasSetStream(e.h0, e.s0));
     CUBLAS_OK(cublasSetStream(e.h1, e.s1));
     CUBLAS_OK(cublasSetStream(e.h2, e.s2));
-    if (graph) {
-        // After cublasSetStream, which resets the workspace (cuBLAS docs 2.4.7).
+    {
+        // After cublasSetStream, which resets the workspace (cuBLAS docs, cublasSetStream).
         cublasHandle_t hs[] = {e.h0, e.h1, e.h2};
         for (int i = 0; i < 3; i++) {
             CUDA_CHECK(cudaMalloc(&e.ws[i], CUBLAS_WS_BYTES));
@@ -352,7 +353,7 @@ static void run_gpu(int version, int variant, bool show_variant, const Params &h
     GpuBuffers b = make_gpu_buffers();
 
     // Streams, handles and events are created here, outside the timed region.
-    const Exec e = make_exec(p.qkv_streams, p.graph);
+    const Exec e = make_exec(p.qkv_streams);
 
     // Warm-up (untimed).
     gpu_forward(p, e, d, b);
@@ -376,7 +377,20 @@ static void run_gpu(int version, int variant, bool show_variant, const Params &h
         const auto g2 = std::chrono::steady_clock::now();
         size_t nodes = 0;
         CUDA_CHECK(cudaGraphGetNodes(graph, nullptr, &nodes));
-        printf("graph: %zu nodes; capture + instantiate %.3f ms, first launch %.3f ms (once, untimed)\n", nodes,
+        // What the graph holds: kernel nodes vs anything else (memset, event, ...).
+        cudaGraphNode_t list[64];
+        size_t n_list = 64, n_kernel = 0, n_memset = 0, n_other = 0;
+        CUDA_CHECK(cudaGraphGetNodes(graph, list, &n_list));
+        for (size_t i = 0; i < n_list; i++) {
+            cudaGraphNodeType t;
+            CUDA_CHECK(cudaGraphNodeGetType(list[i], &t));
+            if (t == cudaGraphNodeTypeKernel) n_kernel++;
+            else if (t == cudaGraphNodeTypeMemset) n_memset++;
+            else n_other++;
+        }
+        // The first launch includes running one pass (~0.26 ms), not only the upload.
+        printf("graph: %zu nodes (%zu kernel, %zu memset, %zu other); capture + instantiate %.3f ms, "
+               "first launch incl. one pass %.3f ms (once, untimed)\n", nodes, n_kernel, n_memset, n_other,
                std::chrono::duration<double, std::milli>(g1 - g0).count(),
                std::chrono::duration<double, std::milli>(g2 - g1).count());
     }
