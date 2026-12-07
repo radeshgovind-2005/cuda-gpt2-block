@@ -1,5 +1,5 @@
 sha,node,date,metric,unit,K,median,min,max
-d42a359-dirty,alakazam-05,2026-12-07T08:24:33,dram_copy,GB/s,11,232.124,231.801,232.243
-d42a359-dirty,alakazam-05,2026-12-07T08:24:33,l2_copy,GB/s,11,1454.029,1450.144,1497.136
-d42a359-dirty,alakazam-05,2026-12-07T08:24:33,launch,us,11,1.630,1.629,1.632
-d42a359-dirty,alakazam-05,2026-12-07T08:24:33,evict_write,ms,11,0.417,0.415,0.424
+a94d90a,alakazam-05,2026-12-07T09:01:30,dram_copy,GB/s,11,232.064,231.868,232.377
+a94d90a,alakazam-05,2026-12-07T09:01:30,l2_copy,GB/s,11,1462.335,1460.770,1507.580
+a94d90a,alakazam-05,2026-12-07T09:01:30,launch,us,11,1.647,1.644,1.649
+a94d90a,alakazam-05,2026-12-07T09:01:30,evict_write,ms,11,0.418,0.416,0.421
