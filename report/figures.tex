@@ -65,7 +65,7 @@
 \begin{axis}[
   at={(left.east)}, anchor=west, xshift=1.2cm,
   width=0.62\linewidth, height=5.0cm,
-  ybar, bar width=14pt, ymin=250, ymax=285,
+  ymin=250, ymax=285,
   ylabel={$\mu$s (axis starts at 250)}, ylabel style={font=\footnotesize},
   xmin=0.5, xmax=5.5, restrict x to domain=1:5,
   xtick={1,2,3,4,5},
@@ -75,7 +75,7 @@
   nodes near coords, nodes near coords style={font=\scriptsize, above=3pt},
   point meta=explicit symbolic,
 ]
-\addplot[fill=blue!55, draw=blue!70!black,
+\addplot[only marks, mark=*, mark size=2.2pt, blue!70!black,
   error bars/.cd, y dir=both, y explicit, error bar style={black}]
   table[x=x, y expr=\thisrow{median_ms}*1000,
         y error plus expr=(\thisrow{max_ms}-\thisrow{median_ms})*1000,
@@ -105,9 +105,8 @@
   \node[anchor=west, align=left] at (4.2,-0.5) {crossed: future keys,\\masked, never loaded};
   \node[anchor=west, align=left] at (4.2,-2.5) {red: tiles this block\\loads, one at a time};
   % shared memory box
-  \draw[thick, fill=orange!20] (4.6,-4.6) rectangle (8.3,-3.9);
-  \node at (6.45,-4.25) {shared memory: K or V tile};
-  \draw[->, thick] (2.5,-3.0) to[out=-70, in=180] (4.55,-4.25);
+  \node[draw, thick, fill=orange!20, anchor=west, inner sep=2pt] (sh) at (4.6,-4.25) {shared memory: K or V tile};
+  \draw[->, thick] (2.5,-3.0) to[out=-70, in=180] (sh.west);
   \node[anchor=north, align=center, text width=7cm] at (3.3,-4.8)
     {each K/V tile is read from memory once\\and reused by all 32 queries of the block};
 \end{tikzpicture}}

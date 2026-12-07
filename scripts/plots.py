@@ -63,6 +63,15 @@ def main():
     qkv = [r for r in read("qkv.csv") if r["sha"] == sha]
     if not kern or not pipe:
         sys.exit(f"no rows for sha {sha}")
+    # One job per sha: refuse duplicate keys or mixed nodes (a re-run of the same
+    # commit would otherwise mix rows from two jobs silently).
+    for rows, key in ((kern, ("op", "version", "mode")), (pipe, ("target", "variant")), (qkv, ("config",))):
+        keys = [tuple(r[k] for k in key) for r in rows]
+        if len(keys) != len(set(keys)):
+            sys.exit(f"sha {sha}: duplicate rows for {key}; pass rows of one job only")
+    nodes = {r["node"] for r in kern + pipe + qkv}
+    if len(nodes) != 1:
+        sys.exit(f"sha {sha}: rows from several nodes {nodes}")
     os.makedirs(os.path.join(OUT, "data"), exist_ok=True)
     macros = {}
 
@@ -87,6 +96,8 @@ def main():
     for r in read("ceilings.csv"):
         if r["sha"] == sha and r["metric"] == "launch":
             mac("ceilLaunch", fmt(float(r["median"]), 1))
+        if r["sha"] == sha and r["metric"] == "l2_copy":
+            mac("ceilLtwoAlt", fmt(float(r["median"]), 0))  # same job, the ceilings probe
     mac("ceilDram", fmt(dram, 0))
     mac("ceilLtwo", fmt(l2, 0))
 
@@ -200,6 +211,41 @@ def main():
         mac(name, fmt(float(r["median"]), 1))
         mac(name + "Min", fmt(float(r["min"]), 1))
         mac(name + "Max", fmt(float(r["max"]), 1))
+
+    # Kernel verdicts by the same rule as the pipeline: "faster" only if the
+    # median is below the other's minimum, "slower" if the other's median is
+    # below this one's minimum, else "equal". Macro: k<Op><a>vs<b><Warm|Cold>.
+    def kverdict(op, a, b, mode):
+        ra, rb = krow(op, a, mode), krow(op, b, mode)
+        if float(ra["median_ms"]) < float(rb["min_ms"]):
+            return "faster"
+        if float(rb["median_ms"]) < float(ra["min_ms"]):
+            return "slower"
+        return "equal"
+    for op in OPS:
+        versions = sorted({int(r["version"]) for r in kern if r["op"] == op})
+        key = OP_LABEL[op].replace("GELU", "Gelu")
+        for a in versions:
+            for b in versions:
+                if a != b:
+                    for mode in ("warm", "cold"):
+                        mac(f"k{key}{'ABCD'[a-1]}vs{'ABCD'[b-1]}{mode.capitalize()}", kverdict(op, a, b, mode))
+
+    # Yardstick: the four GEMMs' FLOPs at the L4's peak FP32 rate (30.3 TFLOPS,
+    # NVIDIA L4 product page). Sizes from block_forward.cu: rows 1024, C 256, FFN 1024.
+    rows_, c_, ffn_ = 1024, 256, 1024
+    flops = 2 * rows_ * c_ * (3 * c_) + 2 * rows_ * c_ * c_ + 2 * rows_ * c_ * ffn_ + 2 * rows_ * ffn_ * c_
+    mac("gemmGflop", fmt(flops / 1e9, 2))
+    mac("gemmFloorUs", fmt(flops / 30.3e12 * 1e6, 0))
+    mac("passOverFloor", fmt(min(med.values()) * 1000 / (flops / 30.3e12 * 1e6), 1))
+    if qkv:
+        qf = float([r for r in qkv if r["config"] == "qkv_fused_1gemm"][0]["median"])
+        mac("qFusedTflops", fmt(2 * rows_ * c_ * 3 * c_ / (qf * 1e-6) / 1e12, 1))
+        mac("qFusedPctPeak", fmt(100 * 2 * rows_ * c_ * 3 * c_ / (qf * 1e-6) / 30.3e12, 0))
+        qrow = {r["config"]: r for r in qkv}
+        st, fc = qrow["qkv_streams_3gemm"], qrow["qkv_fused_copies"]
+        mac("qStreamsVsCopies", "faster" if float(st["median"]) < float(fc["min"]) else
+            ("slower" if float(fc["median"]) < float(st["min"]) else "equal"))
 
     # Derived numbers the text uses (each from the rows above).
     q = {r["config"]: float(r["median"]) for r in qkv}
