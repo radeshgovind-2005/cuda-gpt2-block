@@ -21,5 +21,3 @@ GIT_SHA
 results/raw/
 *.nsys-rep
 
-# LaTeX build output (tectonic writes report.pdf next to report.tex)
-report/*.pdf

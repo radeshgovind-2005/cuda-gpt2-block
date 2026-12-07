@@ -94,6 +94,8 @@ def main():
     # Launch spacing of back-to-back empty kernels (tools/probe/ceilings.cu). The
     # file is rewritten by every job, so use it only if it is from this job.
     for r in read("ceilings.csv"):
+        if r["sha"] == sha and r["node"] != node:
+            sys.exit(f"ceilings.csv: sha {sha} on node {r['node']}, kernels on {node}")
         if r["sha"] == sha and r["metric"] == "launch":
             mac("ceilLaunch", fmt(float(r["median"]), 1))
         if r["sha"] == sha and r["metric"] == "l2_copy":
