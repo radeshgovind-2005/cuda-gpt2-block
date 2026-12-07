@@ -32,6 +32,16 @@
 #include "check_ext.h"
 #include "project_ext.h"
 
+// cuBLAS calls in this file return a status, not a cudaError_t (PR 12 review).
+#define CUBLAS_OK(call) do { \
+    cublasStatus_t st_ = (call); \
+    if (st_ != CUBLAS_STATUS_SUCCESS) { \
+        std::cerr << "cuBLAS error " << __FILE__ << ":" << __LINE__ << ": status " \
+                  << static_cast<int>(st_) << std::endl; \
+        std::exit(1); \
+    } \
+} while (0)
+
 // Model sizes (the assignment's reference model).
 static constexpr int B = 8, T = 128, C = 256, NH = 4, HS = C / NH, FFN = 4 * C;
 static constexpr int ROWS = B * T;
@@ -183,6 +193,12 @@ static constexpr int N_VARIANTS = sizeof(VARIANTS) / sizeof(VARIANTS[0]);
 // The settings one run uses: row 0 takes every op version from `version`.
 static Variant resolve_variant(int variant, int version) {
     Variant p = VARIANTS[variant];
+    // Streams overlap the three sliced GEMMs. Without slicing, the legacy-stream
+    // cudaMemcpy2D copies would not be ordered with a non-blocking s0.
+    if (p.qkv_streams && !p.qkv_sliced) {
+        std::cerr << "variant " << variant << ": qkv_streams needs qkv_sliced" << std::endl;
+        std::exit(1);
+    }
     if (variant == 0) p.v_ln = p.v_attn = p.v_resid = p.v_gelu = version;
     return p;
 }
@@ -204,15 +220,15 @@ struct Exec {
 static Exec make_exec(bool streams) {
     Exec e{};
     e.streams = streams;
-    cublasCreate(&e.h0);
+    CUBLAS_OK(cublasCreate(&e.h0));
     if (!streams) return e;  // s0 = 0, the legacy default stream
     cudaStream_t *ss[] = {&e.s0, &e.s1, &e.s2};
     for (cudaStream_t *s: ss) CUDA_CHECK(cudaStreamCreateWithFlags(s, cudaStreamNonBlocking));
-    cublasCreate(&e.h1);
-    cublasCreate(&e.h2);
-    cublasSetStream(e.h0, e.s0);
-    cublasSetStream(e.h1, e.s1);
-    cublasSetStream(e.h2, e.s2);
+    CUBLAS_OK(cublasCreate(&e.h1));
+    CUBLAS_OK(cublasCreate(&e.h2));
+    CUBLAS_OK(cublasSetStream(e.h0, e.s0));
+    CUBLAS_OK(cublasSetStream(e.h1, e.s1));
+    CUBLAS_OK(cublasSetStream(e.h2, e.s2));
     // Events used only for ordering, not timing: DisableTiming makes them cheaper.
     cudaEvent_t *es[] = {&e.fork, &e.k_done, &e.v_done};
     for (cudaEvent_t *ev: es) CUDA_CHECK(cudaEventCreateWithFlags(ev, cudaEventDisableTiming));
@@ -220,10 +236,10 @@ static Exec make_exec(bool streams) {
 }
 
 static void free_exec(const Exec &e) {
-    cublasDestroy(e.h0);
+    CUBLAS_OK(cublasDestroy(e.h0));
     if (!e.streams) return;
-    cublasDestroy(e.h1);
-    cublasDestroy(e.h2);
+    CUBLAS_OK(cublasDestroy(e.h1));
+    CUBLAS_OK(cublasDestroy(e.h2));
     cudaStream_t ss[] = {e.s0, e.s1, e.s2};
     for (cudaStream_t s: ss) CUDA_CHECK(cudaStreamDestroy(s));
     cudaEvent_t es[] = {e.fork, e.k_done, e.v_done};

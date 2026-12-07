@@ -2,6 +2,9 @@
 // variant 4 is faster; this probe says why, by timing only the QKV step:
 //
 //   fused     one GEMM [1024 x 256] x [256 x 768]^T  (variants 0, 1, 3; without their copies)
+//   fused+copies  the same GEMM, then the three strided copies that split it
+//             into Q, K, V (as cudaMemcpy2DAsync on the main stream; the
+//             pipeline uses the synchronous-API cudaMemcpy2D on stream 0)
 //   serial    three GEMMs [1024 x 256] x [256 x 256]^T, one stream   (variant 2)
 //   streams   the same three GEMMs on three non-blocking streams,
 //             fork/join with events                                   (variant 4)
@@ -23,6 +26,9 @@
 #include <cuda_runtime.h>
 #include "linear_forward.h"
 
+#define CB(call) do { cublasStatus_t st_ = (call); if (st_ != CUBLAS_STATUS_SUCCESS) { \
+    std::fprintf(stderr, "cuBLAS status %d at %s:%d\n", (int)st_, __FILE__, __LINE__); \
+    std::exit(1); } } while (0)
 #define CK(call) do { cudaError_t e = (call); if (e != cudaSuccess) { \
     std::fprintf(stderr, "CUDA error %s at %s:%d\n", cudaGetErrorString(e), __FILE__, __LINE__); \
     std::exit(1); } } while (0)
@@ -56,8 +62,8 @@ int main(int argc, char **argv) {
     cublasHandle_t h[3];
     for (int i = 0; i < 3; i++) {
         CK(cudaStreamCreateWithFlags(&s[i], cudaStreamNonBlocking));
-        cublasCreate(&h[i]);
-        cublasSetStream(h[i], s[i]);
+        CB(cublasCreate(&h[i]));
+        CB(cublasSetStream(h[i], s[i]));
     }
     cudaEvent_t fork, done[2], t0, t1;
     CK(cudaEventCreateWithFlags(&fork, cudaEventDisableTiming));
@@ -67,6 +73,12 @@ int main(int argc, char **argv) {
 
     float *out[3] = {q, k, v};
     auto fused = [&] { linear_forward_cublas(h[0], qkv, x, w, ROWS, C, 3 * C); };
+    auto fused_copies = [&] {
+        fused();
+        for (int i = 0; i < 3; i++)
+            CK(cudaMemcpy2DAsync(out[i], C * sizeof(float), qkv + i * C, 3 * C * sizeof(float),
+                                 C * sizeof(float), ROWS, cudaMemcpyDeviceToDevice, s[0]));
+    };
     auto serial = [&] {
         for (int i = 0; i < 3; i++) linear_forward_cublas(h[0], out[i], x, w + i * C * C, ROWS, C, C);
     };
@@ -82,7 +94,8 @@ int main(int argc, char **argv) {
     };
 
     struct Config { const char *name; std::function<void()> run; };
-    const Config configs[] = {{"qkv_fused_1gemm", fused}, {"qkv_serial_3gemm", serial},
+    const Config configs[] = {{"qkv_fused_1gemm", fused}, {"qkv_fused_copies", fused_copies},
+                              {"qkv_serial_3gemm", serial},
                               {"qkv_streams_3gemm", streams}};
     for (const Config &cfg: configs) {
         for (int i = 0; i < 10; i++) cfg.run();  // warm-up: cuBLAS init, L2

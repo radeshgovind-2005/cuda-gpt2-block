@@ -76,6 +76,11 @@ if cmake --build build-time --target block_forward > neg-block.log 2>&1; then
   got=PASS; ./bin/block_forward 1 gpu > /dev/null 2>&1 || got=FAIL
   echo "### case block_skip_last_residual: expect FAIL, got $got"
   [ "$got" = FAIL ] || fails=1
+  # Same broken pass on variant 4 (PR 12): three non-blocking streams. Catches a
+  # NaN fill that is not ordered before the timed passes on s0.
+  got=PASS; ./bin/block_forward 1 gpu 4 > /dev/null 2>&1 || got=FAIL
+  echo "### case block_skip_last_residual variant 4: expect FAIL, got $got"
+  [ "$got" = FAIL ] || fails=1
 else echo "### block case: BUILD FAILED"; fails=1; fi
 
 echo "### negatives done, mismatches: $fails"
