@@ -8,14 +8,12 @@
 \begin{axis}[
   width=\linewidth, height=5.2cm,
   ybar, bar width=6pt, ymode=log, log origin=infty,
-  ymin=1, ymax=300000,
+  ymin=1, ymax=100000,
   ylabel={time per launch ($\mu$s, log)},
   symbolic x coords={GELU,Residual,LayerNorm,Softmax,Attention},
   xtick=data, xticklabel style={font=\footnotesize},
   yticklabel style={font=\footnotesize}, ylabel style={font=\footnotesize},
   legend style={font=\footnotesize, at={(0.5,1.02)}, anchor=south, legend columns=3, draw=none},
-  nodes near coords, nodes near coords style={font=\tiny, rotate=90, anchor=west},
-  point meta=rawy, every node near coord/.append style={/pgf/number format/precision=1},
   enlarge x limits=0.15,
 ]
 \addplot[fill=gray!50, draw=gray] table[x=label, y=cpu_us] {figures/data/kernels.dat};
@@ -29,19 +27,19 @@
 \newcommand{\figCeiling}{%
 \begin{tikzpicture}
 \begin{axis}[
-  width=\linewidth, height=5.2cm,
-  ybar, bar width=3.2pt,
-  ymin=0, ymax=135,
-  ylabel={\% of our copy kernel},
-  symbolic x coords={GELU-v1,GELU-v2,Residual-v1,Residual-v2,LayerNorm-v1,LayerNorm-v2,LayerNorm-v3,Softmax-v1,Softmax-v2,Softmax-v3,Attention-v1,Attention-v2,Attention-v3},
-  xtick=data, xticklabel style={font=\tiny, rotate=55, anchor=east},
-  yticklabel style={font=\footnotesize}, ylabel style={font=\footnotesize},
+  width=0.92\linewidth, height=6.4cm,
+  xbar, bar width=2.4pt,
+  xmin=0, xmax=135,
+  xlabel={\% of the memory ceiling (our copy kernel)},
+  symbolic y coords={Attention-v3,Attention-v2,Attention-v1,Softmax-v3,Softmax-v2,Softmax-v1,LayerNorm-v3,LayerNorm-v2,LayerNorm-v1,Residual-v2,Residual-v1,GELU-v2,GELU-v1},
+  ytick=data, yticklabel style={font=\scriptsize},
+  xticklabel style={font=\footnotesize}, xlabel style={font=\footnotesize},
   legend style={font=\footnotesize, at={(0.5,1.02)}, anchor=south, legend columns=1, draw=none},
-  enlarge x limits=0.05,
-  extra y ticks={100}, extra y tick style={grid=major, grid style={dashed, black}},
+  enlarge y limits=0.04,
+  extra x ticks={100}, extra x tick style={grid=major, grid style={dashed, black}},
 ]
-\addplot[fill=teal!60, draw=teal!80!black] table[x=label, y=cold_pct] {figures/data/ceiling.dat};
-\addplot[fill=violet!45, draw=violet!80!black] table[x=label, y=warm_pct] {figures/data/ceiling.dat};
+\addplot[fill=teal!60, draw=teal!80!black] table[y=label, x=cold_pct] {figures/data/ceiling.dat};
+\addplot[fill=violet!45, draw=violet!80!black] table[y=label, x=warm_pct] {figures/data/ceiling.dat};
 \legend{{cold, vs DRAM copy (\ceilDram\ GB/s)}, {warm, vs L2 copy (\ceilLtwo\ GB/s)}}
 \end{axis}
 \end{tikzpicture}}
@@ -55,7 +53,7 @@
   name=left, width=0.36\linewidth, height=5.0cm,
   ybar, bar width=5pt, ymin=0, ymax=1000,
   ylabel={$\mu$s per forward pass}, ylabel style={font=\footnotesize},
-  xtick={0,...,5}, xlabel={variant}, xlabel style={font=\footnotesize},
+  xtick={0,...,5}, xticklabels={kit,1,2,3,4,5}, xlabel={variant}, xlabel style={font=\footnotesize},
   xticklabel style={font=\footnotesize},
   yticklabel style={font=\footnotesize}, enlarge x limits=0.12,
   nodes near coords, nodes near coords style={font=\tiny},
@@ -68,12 +66,13 @@
   at={(left.east)}, anchor=west, xshift=1.2cm,
   width=0.62\linewidth, height=5.0cm,
   ybar, bar width=14pt, ymin=250, ymax=285,
+  ylabel={$\mu$s (axis starts at 250)}, ylabel style={font=\footnotesize},
   xmin=0.5, xmax=5.5, restrict x to domain=1:5,
   xtick={1,2,3,4,5},
   xticklabels={1 best kernels, 2 sliced QKV, 3 fused res+LN, 4 three streams, 5 CUDA Graph},
   xticklabel style={font=\tiny, align=center, text width=1.3cm},
   yticklabel style={font=\footnotesize},
-  nodes near coords, nodes near coords style={font=\tiny, above=3pt},
+  nodes near coords, nodes near coords style={font=\scriptsize, above=3pt},
   point meta=explicit symbolic,
 ]
 \addplot[fill=blue!55, draw=blue!70!black,
@@ -81,7 +80,7 @@
   table[x=x, y expr=\thisrow{median_ms}*1000,
         y error plus expr=(\thisrow{max_ms}-\thisrow{median_ms})*1000,
         y error minus expr=(\thisrow{median_ms}-\thisrow{min_ms})*1000,
-        meta=verdict] {figures/data/pipeline.dat};
+        meta=verdict_txt] {figures/data/pipeline.dat};
 \end{axis}
 \end{tikzpicture}}
 
@@ -106,9 +105,9 @@
   \node[anchor=west, align=left] at (4.2,-0.5) {crossed: future keys,\\masked, never loaded};
   \node[anchor=west, align=left] at (4.2,-2.5) {red: tiles this block\\loads, one at a time};
   % shared memory box
-  \draw[thick, fill=orange!20] (4.3,-4.1) rectangle (7.6,-3.4);
-  \node at (5.95,-3.75) {shared: K or V tile};
-  \draw[->, thick] (2.5,-3.0) to[out=-60, in=180] (4.3,-3.75);
-  \node[anchor=north, align=center, text width=7cm] at (3.3,-4.3)
+  \draw[thick, fill=orange!20] (4.6,-4.6) rectangle (8.3,-3.9);
+  \node at (6.45,-4.25) {shared memory: K or V tile};
+  \draw[->, thick] (2.5,-3.0) to[out=-70, in=180] (4.55,-4.25);
+  \node[anchor=north, align=center, text width=7cm] at (3.3,-4.8)
     {each K/V tile is read from memory once\\and reused by all 32 queries of the block};
 \end{tikzpicture}}
