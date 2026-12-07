@@ -1,0 +1,406 @@
+### node alakazam-08  sha 1efdf75  date 2026-12-06T21:46:24+00:00  mode all
+GPU 0: NVIDIA L4 (UUID: GPU-87287427-7365-ba78-e9bc-0d699d7139e2)
+built bin-check
+built bin-time
+### bin-check/attention_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 3 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 3 tests from AttentionForward
+[ RUN      ] AttentionForward.V1
+[attention_forward] PASS  (max abs diff = 1.78814e-07 at index 67089, tol = 0.001)
+version 1: 0.4938 ms/launch (avg over 20)
+[       OK ] AttentionForward.V1 (268 ms)
+[ RUN      ] AttentionForward.V2
+[attention_forward] PASS  (max abs diff = 1.78814e-07 at index 339, tol = 0.001)
+version 2: 0.0664 ms/launch (avg over 20)
+[       OK ] AttentionForward.V2 (19 ms)
+[ RUN      ] AttentionForward.V3
+[attention_forward] PASS  (max abs diff = 1.78814e-07 at index 339, tol = 0.001)
+version 3: 0.0707 ms/launch (avg over 20)
+[       OK ] AttentionForward.V3 (17 ms)
+[----------] 3 tests from AttentionForward (305 ms total)
+
+[----------] Global test environment tear-down
+[==========] 3 tests from 1 test suite ran. (305 ms total)
+[  PASSED  ] 3 tests.
+### exit 0
+### bin-check/gelu_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 2 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 2 tests from Gelu
+[ RUN      ] Gelu.V1
+[gelu_forward] PASS  (max abs diff = 2.38419e-07 at index 703, tol = 0.001)
+version 1: 0.0071 ms/launch (avg over 100)
+[       OK ] Gelu.V1 (200 ms)
+[ RUN      ] Gelu.V2
+[gelu_forward] PASS  (max abs diff = 2.38419e-07 at index 703, tol = 0.001)
+version 2: 0.0060 ms/launch (avg over 100)
+[       OK ] Gelu.V2 (31 ms)
+[----------] 2 tests from Gelu (231 ms total)
+
+[----------] Global test environment tear-down
+[==========] 2 tests from 1 test suite ran. (231 ms total)
+[  PASSED  ] 2 tests.
+### exit 0
+### bin-check/layernorm_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 3 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 3 tests from LayernormForward
+[ RUN      ] LayernormForward.V1
+[layernorm_forward] PASS  (max abs diff = 7.15256e-07 at index 61308, tol = 0.001)
+version 1: 0.0799 ms/launch (avg over 100)
+[       OK ] LayernormForward.V1 (183 ms)
+[ RUN      ] LayernormForward.V2
+[layernorm_forward] PASS  (max abs diff = 1.19209e-06 at index 106992, tol = 0.001)
+version 2: 0.0038 ms/launch (avg over 100)
+[       OK ] LayernormForward.V2 (4 ms)
+[ RUN      ] LayernormForward.V3
+[layernorm_forward] PASS  (max abs diff = 1.43051e-06 at index 235323, tol = 0.001)
+version 3: 0.0057 ms/launch (avg over 100)
+[       OK ] LayernormForward.V3 (3 ms)
+[----------] 3 tests from LayernormForward (190 ms total)
+
+[----------] Global test environment tear-down
+[==========] 3 tests from 1 test suite ran. (190 ms total)
+[  PASSED  ] 3 tests.
+### exit 0
+### bin-check/residual_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 2 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 2 tests from ResidualForward
+[ RUN      ] ResidualForward.V1
+[residual_forward] PASS  (max abs diff = 0 at index 0, tol = 0.0001)
+version 1: 0.0065 ms/launch (avg over 100)
+[       OK ] ResidualForward.V1 (190 ms)
+[ RUN      ] ResidualForward.V2
+[residual_forward] PASS  (max abs diff = 0 at index 0, tol = 0.0001)
+version 2: 0.0069 ms/launch (avg over 100)
+[       OK ] ResidualForward.V2 (18 ms)
+[----------] 2 tests from ResidualForward (209 ms total)
+
+[----------] Global test environment tear-down
+[==========] 2 tests from 1 test suite ran. (209 ms total)
+[  PASSED  ] 2 tests.
+### exit 0
+### bin-check/residual_layernorm_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from ResidualLayernormForward
+[ RUN      ] ResidualLayernormForward.V1
+[residual_layernorm_forward (resid)] PASS  (max abs diff = 0 at index 0, tol = 0.0001)
+[residual_layernorm_forward (ln)] PASS  (max abs diff = 1.43051e-06 at index 159173, tol = 0.001)
+version 1: 0.0046 ms/launch (avg over 100)
+[       OK ] ResidualLayernormForward.V1 (179 ms)
+[----------] 1 test from ResidualLayernormForward (179 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (179 ms total)
+[  PASSED  ] 1 test.
+### exit 0
+### bin-check/softmax_forward_test
+Running main() from /home/cp31/cuda-gpt2-block/third_party/googletest/googletest/src/gtest_main.cc
+[==========] Running 3 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 3 tests from SoftmaxForward
+[ RUN      ] SoftmaxForward.V1
+[softmax_forward] PASS  (max abs diff = 1.49012e-08 at index 226229, tol = 0.001)
+version 1: 0.0911 ms/launch (avg over 50)
+[       OK ] SoftmaxForward.V1 (185 ms)
+[ RUN      ] SoftmaxForward.V2
+[softmax_forward] PASS  (max abs diff = 4.09782e-08 at index 330812, tol = 0.001)
+version 2: 0.0041 ms/launch (avg over 50)
+[       OK ] SoftmaxForward.V2 (8 ms)
+[ RUN      ] SoftmaxForward.V3
+[softmax_forward] PASS  (max abs diff = 3.72529e-08 at index 330853, tol = 0.001)
+version 3: 0.0055 ms/launch (avg over 50)
+[       OK ] SoftmaxForward.V3 (6 ms)
+[----------] 3 tests from SoftmaxForward (200 ms total)
+
+[----------] Global test environment tear-down
+[==========] 3 tests from 1 test suite ran. (200 ms total)
+[  PASSED  ] 3 tests.
+### exit 0
+### bin-check/block_forward 1 gpu
+GPU (version 1): 0.8497 ms/forward pass (avg over 10)
+[block_forward (end-to-end)] PASS  (max abs diff = 8.10623e-06 at index 68630, tol = 0.02)
+### exit 0
+### bin-time/block_forward 1 gpu
+GPU (version 1): 0.8501 ms/forward pass (avg over 10)
+[block_forward (end-to-end)] PASS  (max abs diff = 8.10623e-06 at index 68630, tol = 0.02)
+### exit 0
+### bin-time/block_forward 1 cpu
+CPU: 602.9139 ms/forward pass
+### exit 0
+### bin-check/block_forward 2 gpu
+GPU (version 2): 0.2691 ms/forward pass (avg over 10)
+[block_forward (end-to-end)] PASS  (max abs diff = 9.05991e-06 at index 122650, tol = 0.02)
+### exit 0
+### bin-check/block_forward 1 gpu 1
+GPU (version 1, variant 1: best version per op; ln v2 attn v2 resid v1 gelu v2): 0.2690 ms/forward pass (avg over 10)
+[block_forward (end-to-end)] PASS  (max abs diff = 9.05991e-06 at index 122650, tol = 0.02)
+### exit 0
+### bin-check/block_forward 1 gpu 2
+GPU (version 1, variant 2: QKV as three sliced GEMMs; ln v2 attn v2 resid v1 gelu v2, sliced QKV): 0.2789 ms/forward pass (avg over 10)
+[block_forward (end-to-end)] PASS  (max abs diff = 8.58307e-06 at index 122650, tol = 0.02)
+### exit 0
+### bin-check/block_forward 1 gpu 3
+GPU (version 1, variant 3: fused residual + LayerNorm; ln v2 attn v2 resid v1 gelu v2, fused resid+LN2): 0.2664 ms/forward pass (avg over 10)
+[block_forward (end-to-end)] PASS  (max abs diff = 9.05991e-06 at index 122650, tol = 0.02)
+### exit 0
+### bin-check/block_forward 1 gpu 4
+GPU (version 1, variant 4: Q, K, V GEMMs on three streams; ln v2 attn v2 resid v1 gelu v2, sliced QKV, fused resid+LN2, 3 streams): 0.2680 ms/forward pass (avg over 10)
+[block_forward (end-to-end)] PASS  (max abs diff = 8.58307e-06 at index 122650, tol = 0.02)
+### exit 0
+### bin-time/ceilings 1efdf75 results/ceilings.csv
+dram_copy     232.100 GB/s  [min 231.841, max 232.454]
+l2_copy      1462.596 GB/s  [min 1460.510, max 1505.623]
+launch          1.668 us  [min 1.665, max 1.672]
+evict_write     0.417 ms  [min 0.415, max 0.422]
+### exit 0
+### scripts/negatives.sh
+### case correct (bin-check, block 256)
+[       OK ] Gelu.V1 (259 ms)
+[  PASSED  ] 1 test.
+### case correct: expect PASS, got PASS
+### case empty (bin-time, block 256)
+/tmp/neg.ut0nkm/test/gelu_forward_test.cu:31: Failure
+  count_nonfinite(h_out, N)
+    Which is: 1048576
+    Which is: 0
+[  FAILED  ] Gelu.V1 (270 ms)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] Gelu.V1
+ 1 FAILED TEST
+### case empty: expect FAIL, got FAIL
+### case nan (bin-time, block 256)
+/tmp/neg.ut0nkm/test/gelu_forward_test.cu:31: Failure
+  count_nonfinite(h_out, N)
+    Which is: 1048576
+    Which is: 0
+[  FAILED  ] Gelu.V1 (198 ms)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] Gelu.V1
+ 1 FAILED TEST
+### case nan: expect FAIL, got FAIL
+### case zeros (bin-time, block 256)
+[gelu_forward] FAIL  (max abs diff = 2.99635 at index 1023822, tol = 0.001)
+/tmp/neg.ut0nkm/test/gelu_forward_test.cu:32: Failure
+Value of: check_tensor(h_out, h_ref, N, 1e-3f, "gelu_forward")
+  Actual: false
+[  FAILED  ] Gelu.V1 (200 ms)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] Gelu.V1
+ 1 FAILED TEST
+### case zeros: expect FAIL, got FAIL
+### case block2048 (bin-time, block 2048)
+/tmp/neg.ut0nkm/test/gelu_forward_test.cu:31: Failure
+  count_nonfinite(h_out, N)
+    Which is: 1048576
+    Which is: 0
+[  FAILED  ] Gelu.V1 (198 ms)
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] Gelu.V1
+ 1 FAILED TEST
+### case block2048: expect FAIL, got FAIL
+### case block2048 (bin-check, block 2048)
+### case block2048: expect FAIL, got FAIL
+### block case: anchor line not found
+### block case: edit not applied
+### case block_skip_last_residual (bin-time)
+GPU (version 1): 0.8469 ms/forward pass (avg over 10)
+[block_forward (end-to-end)] PASS  (max abs diff = 8.10623e-06 at index 68630, tol = 0.02)
+### case block_skip_last_residual: expect FAIL, got PASS
+### negatives done, mismatches: 1
+### exit 1
+### scripts/measure.sh
+block_forward 1 gpu 0: median,min,max ms = 0.8473,0.8468,0.8483  (K=11)
+block_forward 1 cpu 0: median,min,max ms = 602.9368,594.1150,604.3658  (K=11)
+block_forward 1 gpu 1: median,min,max ms = 0.2662,0.2658,0.2669  (K=11)
+block_forward 1 gpu 2: median,min,max ms = 0.2771,0.2769,0.2777  (K=11)
+block_forward 1 gpu 3: median,min,max ms = 0.2643,0.2638,0.2654  (K=11)
+block_forward 1 gpu 4: median,min,max ms = 0.2654,0.2649,0.2658  (K=11)
+1efdf75,alakazam-08,2026-12-06T21:49:30,gelu,1,cpu,1,11,20.108001,20.075112,20.148732,8388608,0.42
+1efdf75,alakazam-08,2026-12-06T21:49:30,gelu,1,warm,100,11,0.007084,0.007076,0.007296,8388608,1184.24
+1efdf75,alakazam-08,2026-12-06T21:49:30,gelu,1,cold,1,11,0.031744,0.029888,0.032768,8388608,264.26
+1efdf75,alakazam-08,2026-12-06T21:49:31,gelu,2,cpu,1,11,20.089381,20.069201,20.113952,8388608,0.42
+1efdf75,alakazam-08,2026-12-06T21:49:31,gelu,2,warm,100,11,0.005960,0.005949,0.006180,8388608,1407.41
+1efdf75,alakazam-08,2026-12-06T21:49:31,gelu,2,cold,1,11,0.029760,0.028672,0.030720,8388608,281.88
+1efdf75,alakazam-08,2026-12-06T21:49:31,residual,1,cpu,1,11,0.163541,0.154881,0.239441,12582912,76.94
+1efdf75,alakazam-08,2026-12-06T21:49:31,residual,1,warm,100,11,0.006523,0.006513,0.006696,12582912,1929.04
+1efdf75,alakazam-08,2026-12-06T21:49:31,residual,1,cold,1,11,0.049248,0.048128,0.052224,12582912,255.50
+1efdf75,alakazam-08,2026-12-06T21:49:32,residual,2,cpu,1,11,0.149861,0.148491,0.237921,12582912,83.96
+1efdf75,alakazam-08,2026-12-06T21:49:32,residual,2,warm,100,11,0.006899,0.006881,0.007064,12582912,1823.82
+1efdf75,alakazam-08,2026-12-06T21:49:32,residual,2,cold,1,11,0.051200,0.050240,0.052224,12582912,245.76
+1efdf75,alakazam-08,2026-12-06T21:49:32,layernorm,1,cpu,1,11,0.469832,0.469532,0.477112,2099200,4.47
+1efdf75,alakazam-08,2026-12-06T21:49:32,layernorm,1,warm,100,11,0.079892,0.079876,0.079932,2099200,26.28
+1efdf75,alakazam-08,2026-12-06T21:49:32,layernorm,1,cold,1,11,0.088064,0.086912,0.090976,2099200,23.84
+1efdf75,alakazam-08,2026-12-06T21:49:32,layernorm,2,cpu,1,11,0.469772,0.469502,0.481712,2099200,4.47
+1efdf75,alakazam-08,2026-12-06T21:49:32,layernorm,2,warm,100,11,0.003827,0.003809,0.003892,2099200,548.59
+1efdf75,alakazam-08,2026-12-06T21:49:32,layernorm,2,cold,1,11,0.016384,0.016384,0.016384,2099200,128.13
+1efdf75,alakazam-08,2026-12-06T21:49:33,layernorm,3,cpu,1,11,0.470062,0.469912,0.477812,2099200,4.47
+1efdf75,alakazam-08,2026-12-06T21:49:33,layernorm,3,warm,100,11,0.005762,0.005745,0.005826,2099200,364.32
+1efdf75,alakazam-08,2026-12-06T21:49:33,layernorm,3,cold,1,11,0.012608,0.011456,0.014080,2099200,166.50
+1efdf75,alakazam-08,2026-12-06T21:49:33,softmax,1,cpu,1,11,2.091949,2.086809,2.098159,4194304,2.00
+1efdf75,alakazam-08,2026-12-06T21:49:33,softmax,1,warm,100,11,0.091146,0.091054,0.091196,4194304,46.02
+1efdf75,alakazam-08,2026-12-06T21:49:33,softmax,1,cold,1,11,0.101376,0.100352,0.102400,4194304,41.37
+1efdf75,alakazam-08,2026-12-06T21:49:33,softmax,2,cpu,1,11,2.090869,2.085809,2.096139,4194304,2.01
+1efdf75,alakazam-08,2026-12-06T21:49:33,softmax,2,warm,100,11,0.004076,0.004065,0.004204,4194304,1029.15
+1efdf75,alakazam-08,2026-12-06T21:49:33,softmax,2,cold,1,11,0.017408,0.017408,0.019456,4194304,240.94
+1efdf75,alakazam-08,2026-12-06T21:49:34,softmax,3,cpu,1,11,2.089890,2.086319,2.094859,4194304,2.01
+1efdf75,alakazam-08,2026-12-06T21:49:34,softmax,3,warm,100,11,0.005407,0.005396,0.014694,4194304,775.76
+1efdf75,alakazam-08,2026-12-06T21:49:34,softmax,3,cold,1,11,0.018432,0.017120,0.019456,4194304,227.56
+1efdf75,alakazam-08,2026-12-06T21:49:34,attention,1,cpu,1,11,11.056630,11.042270,11.068121,4194304,0.38
+1efdf75,alakazam-08,2026-12-06T21:49:34,attention,1,warm,100,11,0.493435,0.493340,0.493565,4194304,8.50
+1efdf75,alakazam-08,2026-12-06T21:49:34,attention,1,cold,1,11,0.690176,0.690048,0.692000,4194304,6.08
+1efdf75,alakazam-08,2026-12-06T21:49:35,attention,2,cpu,1,11,11.052570,11.047821,11.074101,4194304,0.38
+1efdf75,alakazam-08,2026-12-06T21:49:35,attention,2,warm,100,11,0.066334,0.066284,0.066508,4194304,63.23
+1efdf75,alakazam-08,2026-12-06T21:49:35,attention,2,cold,1,11,0.090112,0.088064,0.091296,4194304,46.55
+1efdf75,alakazam-08,2026-12-06T21:49:35,attention,3,cpu,1,11,11.062130,11.050130,11.073911,4194304,0.38
+1efdf75,alakazam-08,2026-12-06T21:49:35,attention,3,warm,100,11,0.070595,0.070554,0.070784,4194304,59.41
+1efdf75,alakazam-08,2026-12-06T21:49:35,attention,3,cold,1,11,0.098304,0.098304,0.100224,4194304,42.67
+1efdf75,alakazam-08,2026-12-06T21:49:36,copy,0,cold,1,11,9.294848,9.277440,9.336032,2147483648,231.04
+1efdf75,alakazam-08,2026-12-06T21:49:38,copy,0,warm,1000,11,0.005589,0.005587,0.005592,8388608,1500.92
+### exit 0
+### sass check (v1 kernels: expect some LDG.E = global loads, 0 float4 loads, 0 shuffles)
+gelu_forward_kernelP: 1 x LDG.E
+gelu_forward_kernelP: 0 x LDG.E.128
+gelu_forward_kernelP: 0 x STG.E.128
+gelu_forward_kernelP: 0 x SHFL
+gelu_forward_kernelP: 0 x LDS
+gelu_forward_kernelP: 0 x LDL
+gelu_forward_kernel2: 6 x LDG.E
+gelu_forward_kernel2: 1 x LDG.E.128
+gelu_forward_kernel2: 1 x STG.E.128
+gelu_forward_kernel2: 0 x SHFL
+gelu_forward_kernel2: 0 x LDS
+gelu_forward_kernel2: 0 x LDL
+residual_forward_kernelP: 2 x LDG.E
+residual_forward_kernelP: 0 x LDG.E.128
+residual_forward_kernelP: 0 x STG.E.128
+residual_forward_kernelP: 0 x SHFL
+residual_forward_kernelP: 0 x LDS
+residual_forward_kernelP: 0 x LDL
+residual_forward_kernel2: 20 x LDG.E
+residual_forward_kernel2: 10 x LDG.E.128
+residual_forward_kernel2: 5 x STG.E.128
+residual_forward_kernel2: 0 x SHFL
+residual_forward_kernel2: 0 x LDS
+residual_forward_kernel2: 0 x LDL
+layernorm_forward_kernelP: 145 x LDG.E
+layernorm_forward_kernelP: 0 x LDG.E.128
+layernorm_forward_kernelP: 0 x STG.E.128
+layernorm_forward_kernelP: 0 x SHFL
+layernorm_forward_kernelP: 0 x LDS
+layernorm_forward_kernelP: 0 x LDL
+layernorm_forward_kernel2: 24 x LDG.E
+layernorm_forward_kernel2: 0 x LDG.E.128
+layernorm_forward_kernel2: 0 x STG.E.128
+layernorm_forward_kernel2: 10 x SHFL
+layernorm_forward_kernel2: 0 x LDS
+layernorm_forward_kernel2: 0 x LDL
+layernorm_forward_kernel3: 3 x LDG.E
+layernorm_forward_kernel3: 0 x LDG.E.128
+layernorm_forward_kernel3: 0 x STG.E.128
+layernorm_forward_kernel3: 10 x SHFL
+layernorm_forward_kernel3: 16 x LDS
+layernorm_forward_kernel3: 0 x LDL
+softmax_forward_kernelP: 40 x LDG.E
+softmax_forward_kernelP: 0 x LDG.E.128
+softmax_forward_kernelP: 0 x STG.E.128
+softmax_forward_kernelP: 0 x SHFL
+softmax_forward_kernelP: 0 x LDS
+softmax_forward_kernelP: 0 x LDL
+softmax_forward_kernel2: 8 x LDG.E
+softmax_forward_kernel2: 0 x LDG.E.128
+softmax_forward_kernel2: 0 x STG.E.128
+softmax_forward_kernel2: 10 x SHFL
+softmax_forward_kernel2: 0 x LDS
+softmax_forward_kernel2: 0 x LDL
+softmax_forward_kernel3: 10 x LDG.E
+softmax_forward_kernel3: 0 x LDG.E.128
+softmax_forward_kernel3: 0 x STG.E.128
+softmax_forward_kernel3: 10 x SHFL
+softmax_forward_kernel3: 0 x LDS
+softmax_forward_kernel3: 0 x LDL
+attention_forward_kernelP: 93 x LDG.E
+attention_forward_kernelP: 0 x LDG.E.128
+attention_forward_kernelP: 0 x STG.E.128
+attention_forward_kernelP: 0 x SHFL
+attention_forward_kernelP: 0 x LDS
+attention_forward_kernelP: 13 x LDL
+attention_forward_kernel_tiledILi32: 30 x LDG.E
+attention_forward_kernel_tiledILi32: 0 x LDG.E.128
+attention_forward_kernel_tiledILi32: 0 x STG.E.128
+attention_forward_kernel_tiledILi32: 8 x SHFL
+attention_forward_kernel_tiledILi32: 100 x LDS
+attention_forward_kernel_tiledILi32: 0 x LDL
+attention_forward_kernel_tiledILi16: 30 x LDG.E
+attention_forward_kernel_tiledILi16: 0 x LDG.E.128
+attention_forward_kernel_tiledILi16: 0 x STG.E.128
+attention_forward_kernel_tiledILi16: 8 x SHFL
+attention_forward_kernel_tiledILi16: 100 x LDS
+attention_forward_kernel_tiledILi16: 0 x LDL
+fused_resid_ln_kernel: 32 x LDG.E
+fused_resid_ln_kernel: 0 x LDG.E.128
+fused_resid_ln_kernel: 0 x STG.E.128
+fused_resid_ln_kernel: 10 x SHFL
+fused_resid_ln_kernel: 0 x LDS
+fused_resid_ln_kernel: 0 x LDL
+### ptxas src/project/attention_forward.cu
+ptxas info    : Compiling entry function '_Z30attention_forward_kernel_tiledILi16EEvPfPKfS2_S2_iii' for 'sm_89'
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 51 registers, 396 bytes cmem[0]
+ptxas info    : Compiling entry function '_Z30attention_forward_kernel_tiledILi32EEvPfPKfS2_S2_iii' for 'sm_89'
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 51 registers, 396 bytes cmem[0]
+ptxas info    : Compiling entry function '_Z24attention_forward_kernelPfPKfS1_S1_iiii' for 'sm_89'
+    1024 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 40 registers, 400 bytes cmem[0]
+### ptxas src/project/gelu_forward.cu
+ptxas info    : Compiling entry function '_Z20gelu_forward_kernel2PfPKfi' for 'sm_89'
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 24 registers, 372 bytes cmem[0]
+ptxas info    : Compiling entry function '_Z19gelu_forward_kernelPfPKfi' for 'sm_89'
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 12 registers, 372 bytes cmem[0]
+### ptxas src/project/layernorm_forward.cu
+ptxas info    : Compiling entry function '_Z25layernorm_forward_kernel3PfPKfS1_S1_iif' for 'sm_89'
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 28 registers, 128 bytes smem, 396 bytes cmem[0]
+ptxas info    : Compiling entry function '_Z25layernorm_forward_kernel2PfPKfS1_S1_iif' for 'sm_89'
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 26 registers, 396 bytes cmem[0]
+ptxas info    : Compiling entry function '_Z24layernorm_forward_kernelPfPKfS1_S1_iif' for 'sm_89'
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 40 registers, 396 bytes cmem[0]
+### ptxas src/project/residual_forward.cu
+ptxas info    : Compiling entry function '_Z24residual_forward_kernel2PfPKfS1_i' for 'sm_89'
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 34 registers, 380 bytes cmem[0]
+ptxas info    : Compiling entry function '_Z23residual_forward_kernelPfPKfS1_i' for 'sm_89'
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 12 registers, 380 bytes cmem[0]
+### ptxas src/project/residual_layernorm_forward.cu
+ptxas info    : Compiling entry function '_Z21fused_resid_ln_kernelPfS_PKfS1_S1_S1_iif' for 'sm_89'
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 26 registers, 412 bytes cmem[0]
+### ptxas src/project/softmax_forward.cu
+ptxas info    : Compiling entry function '_Z23softmax_forward_kernel3PfPKfii' for 'sm_89'
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 33 registers, 376 bytes cmem[0]
+ptxas info    : Compiling entry function '_Z23softmax_forward_kernel2PfPKfii' for 'sm_89'
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 25 registers, 376 bytes cmem[0]
+ptxas info    : Compiling entry function '_Z22softmax_forward_kernelPfPKfii' for 'sm_89'
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 39 registers, 376 bytes cmem[0]
+### job done, status 1
