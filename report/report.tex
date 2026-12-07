@@ -48,13 +48,13 @@ At this size every tensor is 1--4 MB, and many kernels run for under 10 $\mu$s. 
 % =====================================================================
 \section{Setup and method}
 
-\textbf{Hardware.} One NVIDIA L4 GPU on the course cluster: 58 \emph{SMs} (the GPU's cores, each running many threads at once), a 48 MB \emph{L2 cache} (fast on-chip memory shared by all SMs) and GDDR6 main memory (\emph{DRAM}), 300 GB/s on paper. We do not trust the paper value: our own copy kernel reaches \ceilDram\ GB/s from DRAM and \ceilLtwo\ GB/s from L2. These two \emph{ceilings} are what ``\% of peak'' means below.
+\textbf{Hardware.} One NVIDIA L4 GPU on the course cluster: 58 \emph{SMs} (the GPU's cores, each running many threads at once), a 48 MB \emph{L2 cache} (fast on-chip memory shared by all SMs) and GDDR6 main memory (\emph{DRAM}), 300 GB/s on paper~\cite{l4}. We do not trust the paper value: our own copy kernel reaches \ceilDram\ GB/s from DRAM and \ceilLtwo\ GB/s from L2. These two \emph{ceilings} are what ``\% of peak'' means below.
 
 \textbf{Correctness first.} Every kernel is checked against the CPU reference within the kit's tolerance (1e-3; 1e-4 for residual; 2e-2 for the whole block). We found that the kit's tests could pass wrong code: the GELU test ignored its own result, the check let NaN through, and the block's check read the untimed warm-up's output. We closed each hole (fill outputs with NaN first, count non-finite values) and prove each fix with a deliberately broken kernel that must FAIL. That ``negatives'' run is part of every proof job.
 
 \textbf{Timing.} Times come from CUDA events. \emph{Warm} = the median of 11 runs of 100 back-to-back launches; the data then sits in L2, as it does inside the pipeline. \emph{Cold} = before each launch we write 96 MB to push the data out of L2, so it comes from DRAM. Pipeline times: 11 separate runs of \texttt{block\_forward}, each averaging 10 passes. We report median [min, max]. The GPU clock cannot be locked here, so our rule is strict: \emph{a change is faster only if its median is below the other's minimum}; otherwise we call them equal.
 
-\textbf{No profiler counters.} \texttt{nvprof} does not support this GPU, \texttt{ncu} is denied counter access, and the installed \texttt{nsys} crashed. So instead of hardware metrics we use: \emph{effective bandwidth} (the minimum bytes an operation must move, divided by its time), the compiler's register report, and a search of the machine code (SASS) for the instruction an optimization should create, e.g.\ 128-bit loads for \texttt{float4}.
+\textbf{No profiler counters.} \texttt{nvprof} does not support this GPU, \texttt{ncu} is denied counter access, and the installed \texttt{nsys} crashed. So instead of hardware metrics we use: \emph{effective bandwidth} (the minimum bytes an operation must read and write, divided by its time~\cite{bestpractices}), the compiler's register report, and a search of the machine code (SASS) for the instruction an optimization should create, e.g.\ 128-bit loads for \texttt{float4}.
 
 % =====================================================================
 \section{The kernels: idea, code, number, reason}
@@ -78,7 +78,7 @@ At this size every tensor is 1--4 MB, and many kernels run for under 10 $\mu$s. 
 
 Figure~\ref{fig:kernels} shows where each kernel started and ended; Figure~\ref{fig:ceiling} shows how much room was left. Table~\ref{tab:kernels} has every version, warm and cold. A GPU runs threads in groups of 32 called \emph{warps}, and groups warps into \emph{blocks}. Most of our gains came from one question: \emph{which threads work on which data?}
 
-\textbf{GELU and residual (one value in, one out).} v1 uses one thread per value. v2 uses \texttt{float4}: each thread loads 4 values in one 128-bit instruction, and loops over the array (a \emph{grid-stride loop}). GELU: \kGeluAWarm\ $\rightarrow$ \kGeluBWarm\ $\mu$s, faster. Residual: \kResidualAWarm\ $\rightarrow$ \kResidualBWarm\ $\mu$s, \emph{slower}, so the pipeline keeps v1. Why: both already run at the memory ceiling (Figure~\ref{fig:ceiling}, cold $\geq$ 100\%), so fewer instructions cannot help memory. GELU also does math (\texttt{tanhf}), which v2's fewer, busier threads do more cheaply. At \kGeluBWarm\ $\mu$s these kernels are mostly launch cost.
+\textbf{GELU and residual (one value in, one out).} v1 uses one thread per value. v2 uses \texttt{float4}: each thread loads 4 values in one 128-bit instruction, and loops over the array (a \emph{grid-stride loop})~\cite{protips}. GELU: \kGeluAWarm\ $\rightarrow$ \kGeluBWarm\ $\mu$s, faster. Residual: \kResidualAWarm\ $\rightarrow$ \kResidualBWarm\ $\mu$s, \emph{slower}, so the pipeline keeps v1. Why: both already run at the memory ceiling (Figure~\ref{fig:ceiling}, cold $\geq$ 100\%), so fewer instructions cannot help memory. GELU also does math (\texttt{tanhf}), which v2's fewer, busier threads do more cheaply. At \kGeluBWarm\ $\mu$s these kernels are mostly launch cost.
 
 \textbf{LayerNorm (normalize each row of 256 values).} v1 gives one thread a whole row: only 1024 threads on a GPU that holds tens of thousands, and neighbouring threads read memory 1 KB apart. v2 gives each row to a warp: the 32 threads read neighbouring values together (\emph{coalesced}), keep them in registers, and sum them with \emph{warp shuffles} (threads read each other's registers directly; 5 steps, no shared memory):
 \begin{lstlisting}[float=false]
@@ -86,7 +86,7 @@ for (int offset = 16; offset > 0; offset /= 2) v += __shfl_xor_sync(0xffffffff, 
 \end{lstlisting}
 \kLayerNormAWarm\ $\rightarrow$ \kLayerNormBWarm\ $\mu$s, \kLayerNormSpeedupBest$\times$. A v3 with one 256-thread block per row was slower warm (\kLayerNormCWarm\ $\mu$s, its block-wide barriers cost more than they save) but faster cold (\kLayerNormCCold\ vs \kLayerNormBCold\ $\mu$s): v2 launches only 128 blocks, too few to keep enough memory requests in flight when data comes from DRAM. The pipeline runs warm, so it uses v2.
 
-\textbf{Softmax (each row becomes probabilities).} Same story: v2, one warp per row with shuffles for the max and the sum, takes \kSoftmaxAWarm\ $\rightarrow$ \kSoftmaxBWarm\ $\mu$s (\kSoftmaxSpeedupBest$\times$). Cold it reaches \kSoftmaxBColdPct\% of the DRAM copy: there is nothing left to gain. The assignment suggests \emph{online softmax}~\cite{milakov} (one pass keeps a running max and rescales the running sum). Our v3 does that and is slower (\kSoftmaxCWarm\ $\mu$s): its benefit is saving a second read of a row that does not fit in registers, but a 128-value row fits (4 per thread), so v2 already reads it once and v3 only adds work.
+\textbf{Softmax (each row becomes probabilities).} Same story: v2, one warp per row with shuffles for the max and the sum, takes \kSoftmaxAWarm\ $\rightarrow$ \kSoftmaxBWarm\ $\mu$s (\kSoftmaxSpeedupBest$\times$). Cold it reaches \kSoftmaxBColdPct\% of the DRAM copy: there is nothing left to gain. The assignment suggests \emph{online softmax}~\cite{milakov} (one pass keeps a running max and rescales the running sum). Our v3 does that and is slower (\kSoftmaxCWarm\ $\mu$s): its benefit is one fewer memory access per value (4 down to 3 in the paper), which matters when a row does not fit in registers, but a 128-value row fits (4 per thread), so v2 already reads it once and v3 only adds work.
 
 \textbf{Attention (the centerpiece).} Each query compares itself with every earlier key (causal), turns the scores into weights with a softmax, and sums the values. v1 gives one thread to each query; that thread reads all keys and values from memory and keeps its 128 scores in \emph{local memory} (slow, per-thread memory in DRAM; the SASS shows 13 local loads). v2 uses \emph{shared-memory tiling}, as the assignment requires (Figure~\ref{fig:attention}): one block takes 32 queries, loads a tile of 32 keys into \emph{shared memory} (fast memory shared by one block), and all 32 queries reuse it. Scores live in shared memory too, and tiles of future keys are skipped:
 \begin{lstlisting}
@@ -146,14 +146,17 @@ Six of our changes were slower and are kept as measured results: residual v2 (al
 \small
 \begin{thebibliography}{9}\setlength{\itemsep}{0pt}
 \bibitem{kit} MEI-ParallelComputingLabs, \emph{compar2627\_project2} starter kit (CPU reference, tests, pipeline). Derived from A.~Karpathy, \emph{llm.c}, \url{https://github.com/karpathy/llm.c}.
-\bibitem{milakov} M.~Milakov, N.~Gimelshein, ``Online normalizer calculation for softmax,'' arXiv:1805.02867, 2018.
-\bibitem{flashattention} T.~Dao et al., ``FlashAttention: fast and memory-efficient exact attention with IO-awareness,'' NeurIPS 2022.
+\bibitem{milakov} M.~Milakov, N.~Gimelshein, ``Online normalizer calculation for softmax,'' arXiv:1805.02867, 2018. Memory accesses per element drop ``from 4 down to 3''.
+\bibitem{flashattention} T.~Dao, D.~Y.~Fu, S.~Ermon, A.~Rudra, C.~R\'e, ``FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness,'' NeurIPS 2022, arXiv:2205.14135.
 \bibitem{cudaguide} NVIDIA, \emph{CUDA C Programming Guide} 11.8: shared memory, streams (3.2.7.5), CUDA Graphs (3.2.7.6).
 \bibitem{cublas} NVIDIA, \emph{cuBLAS documentation}: parallelism with streams (2.1.6), CUDA Graphs support (2.1.12).
-\bibitem{stridedbatched} NVIDIA blog, ``Pro Tip: cuBLAS Strided Batched Matrix Multiply.''
+\bibitem{stridedbatched} C.~Cecka, ``Pro Tip: cuBLAS Strided Batched Matrix Multiply,'' NVIDIA Technical Blog, 2017.
 \bibitem{graphsblog} A.~Gray, ``Getting Started with CUDA Graphs,'' NVIDIA blog, 2019.
-\bibitem{llamacpp} NVIDIA blog, ``Optimizing llama.cpp AI Inference with CUDA Graphs.''
-\bibitem{goldyloc} GOLDYLOC, arXiv:2409.02227 (GEMMs assume they own the whole GPU).
+\bibitem{llamacpp} A.~Gray, ``Optimizing llama.cpp AI Inference with CUDA Graphs,'' NVIDIA Technical Blog, 2024.
+\bibitem{goldyloc} S.~Pati, S.~Aga, N.~Jayasena, M.~D.~Sinclair, ``Global Optimizations \& Lightweight Dynamic Logic for Concurrency,'' arXiv:2409.02227, 2024 (GEMM kernels ``typically assume each kernel executes in isolation'').
+\bibitem{protips} J.~Luitjens, ``CUDA Pro Tip: Increase Performance with Vectorized Memory Access,'' 2013; M.~Harris, ``CUDA Pro Tip: Write Flexible Kernels with Grid-Stride Loops,'' 2013; J.~Luitjens, ``Faster Parallel Reductions on Kepler,'' 2014. NVIDIA Technical Blog.
+\bibitem{bestpractices} NVIDIA, \emph{CUDA C++ Best Practices Guide}, ``Effective Bandwidth Calculation'': $(B_r + B_w)/\mathrm{time}$.
+\bibitem{l4} NVIDIA L4 product page (300 GB/s); SM count and L2 size read from the GPU by our probe (\texttt{docs/env/probe-2026-12-04.txt}).
 \bibitem{lectures} Course lectures 03 (map fusion), 08--09, 10--12 (streams, events, graphs, coalescing, tiling, shuffles), Optimization Example.
 \end{thebibliography}
 Every source was read before use and is listed with quotes and links in \texttt{docs/research/prior-art.md}. Ideas were taken (warp-per-row reductions, tiling, online softmax, fusion), never code: llm.c's kernels were studied, then ours were written from the idea.
