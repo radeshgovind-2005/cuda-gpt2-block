@@ -10,24 +10,35 @@ csv=results/pipeline.csv
 mkdir -p results
 [ -s "$csv" ] || echo "sha,node,date,target,version,variant,unit,K,median,min,max" > "$csv"
 
-# measure <version> <gpu|cpu> [variant]: prints and appends one row
+# measure <version> <gpu|cpu> [variant]: prints and appends one row. With a
+# variant (three-argument form), block_forward also prints its host enqueue
+# time per pass (PR 13); that gets its own row, target block_host, unit us.
+stats() { printf '%s\n' $1 | sort -g | awk '{a[NR]=$1} END {printf "%s,%s,%s", a[int((NR+1)/2)], a[1], a[NR]}'; }
 measure() {
-  local vals="" v
+  local vals="" hosts="" out v hv
   for _ in $(seq $K); do
-    v=$(bin-time/block_forward "$1" "$2" ${3:+"$3"} 2>/dev/null | sed -n 's/.*: \([0-9.]*\) ms\/forward pass.*/\1/p')
+    out=$(bin-time/block_forward "$1" "$2" ${3:+"$3"} 2>/dev/null)
+    v=$(printf '%s\n' "$out" | sed -n 's/.*: \([0-9.]*\) ms\/forward pass.*/\1/p')
     [ -n "$v" ] || { echo "no time parsed for block_forward $1 $2 ${3:-}" >&2; exit 1; }
     vals="$vals $v"
+    hv=$(printf '%s\n' "$out" | sed -n 's/^host: \([0-9.]*\) us\/pass.*/\1/p')
+    [ -z "$hv" ] || hosts="$hosts $hv"
   done
-  local stats
-  stats=$(printf '%s\n' $vals | sort -g | awk '{a[NR]=$1} END {printf "%s,%s,%s", a[int((NR+1)/2)], a[1], a[NR]}')
-  echo "block_forward $1 $2 ${3:-0}: median,min,max ms = $stats  (K=$K)"
-  echo "$(cat GIT_SHA),$(hostname),$(date -Is),block_$2,$1,${3:-0},ms,$K,$stats" >> "$csv"
+  local st
+  st=$(stats "$vals")
+  echo "block_forward $1 $2 ${3:-0}: median,min,max ms = $st  (K=$K)"
+  echo "$(cat GIT_SHA),$(hostname),$(date -Is),block_$2,$1,${3:-0},ms,$K,$st" >> "$csv"
+  if [ -n "$hosts" ]; then
+    st=$(stats "$hosts")
+    echo "block_forward $1 $2 ${3:-0}: host enqueue median,min,max us/pass = $st  (K=$K)"
+    echo "$(cat GIT_SHA),$(hostname),$(date -Is),block_host,$1,${3:-0},us,$K,$st" >> "$csv"
+  fi
 }
 
 measure 1 gpu
 measure 1 cpu
 # Pipeline variants (Phase 2): every row of VARIANTS in block_forward.cu.
-for p in 1 2 3 4; do measure 1 gpu "$p"; done
+for p in 1 2 3 4 5; do measure 1 gpu "$p"; done
 
 # Kernels. Versions per op; Phase 3 PRs add theirs here.
 kcsv=results/kernels.csv
