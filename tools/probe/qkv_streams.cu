@@ -61,7 +61,7 @@ int main(int argc, char **argv) {
     }
     cudaEvent_t fork, done[2], t0, t1;
     CK(cudaEventCreateWithFlags(&fork, cudaEventDisableTiming));
-    for (auto &e: done) CK(cudaEventCreateWithFlags(&e, cudaEventDisableTiming));
+    for (auto &ev: done) CK(cudaEventCreateWithFlags(&ev, cudaEventDisableTiming));
     CK(cudaEventCreate(&t0));
     CK(cudaEventCreate(&t1));
 

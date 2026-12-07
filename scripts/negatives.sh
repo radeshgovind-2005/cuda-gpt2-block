@@ -64,9 +64,9 @@ check_case block2048 check FAIL 2048 "$CORRECT"
 # the timed passes leave the output wrong. The NaN fill after the warm-up
 # must catch it. (Needs the real kernels; first meaningful in PR 4.)
 cp gelu.orig src/project/gelu_forward.cu
-last='    residual_forward(p.v_resid, b.resid2, b.resid1, b.ffn2_out, ROWS * C);'
+last='    residual_forward_stream(p.v_resid, b.resid2, b.resid1, b.ffn2_out, ROWS * C, s0);'
 grep -qF "$last" src/assemble/block_forward.cu || { echo "### block case: anchor line not found"; fails=1; }
-broken='    { static int pass = 0; if (pass++ == 0) residual_forward(p.v_resid, b.resid2, b.resid1, b.ffn2_out, ROWS * C); }'
+broken='    { static int pass = 0; if (pass++ == 0) residual_forward_stream(p.v_resid, b.resid2, b.resid1, b.ffn2_out, ROWS * C, s0); }'
 # Plain-text replace (no regex, so "*" in the line is literal).
 awk -v a="$last" -v b="$broken" '$0 == a { print b; next } { print }' src/assemble/block_forward.cu > bf.tmp && mv bf.tmp src/assemble/block_forward.cu
 grep -qF "$broken" src/assemble/block_forward.cu || { echo "### block case: edit not applied"; fails=1; }
