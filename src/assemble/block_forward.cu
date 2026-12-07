@@ -203,6 +203,12 @@ static Variant resolve_variant(int variant, int version) {
         std::cerr << "variant " << variant << ": qkv_streams needs qkv_sliced" << std::endl;
         std::exit(1);
     }
+    // Capture on the legacy default stream is invalid (CUDA Programming Guide
+    // 11.8, 3.2.7.6.3.2), so a graph needs the non-blocking streams of PR 12.
+    if (p.graph && !p.qkv_streams) {
+        std::cerr << "variant " << variant << ": graph needs qkv_streams" << std::endl;
+        std::exit(1);
+    }
     if (variant == 0) p.v_ln = p.v_attn = p.v_resid = p.v_gelu = version;
     return p;
 }

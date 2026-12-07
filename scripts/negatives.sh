@@ -81,6 +81,11 @@ if cmake --build build-time --target block_forward > neg-block.log 2>&1; then
   got=PASS; ./bin/block_forward 1 gpu 4 > /dev/null 2>&1 || got=FAIL
   echo "### case block_skip_last_residual variant 4: expect FAIL, got $got"
   [ "$got" = FAIL ] || fails=1
+  # And on variant 5 (PR 13): the graph is captured from the second call of
+  # the pass, which skips the residual, so every replay must leave NaN behind.
+  got=PASS; ./bin/block_forward 1 gpu 5 > /dev/null 2>&1 || got=FAIL
+  echo "### case block_skip_last_residual variant 5: expect FAIL, got $got"
+  [ "$got" = FAIL ] || fails=1
 else echo "### block case: BUILD FAILED"; fails=1; fi
 
 echo "### negatives done, mismatches: $fails"
