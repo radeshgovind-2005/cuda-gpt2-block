@@ -1,0 +1,7 @@
+x variant label median_ms min_ms max_ms base delta_us verdict host_us
+0 0 {0 kit (all v1)} 0.8507 0.8501 0.8514 -1 0.0 base nan
+1 1 {1 best kernels} 0.2690 0.2682 0.2694 0 -581.7 faster 31.86
+2 2 {2 sliced QKV} 0.2789 0.2782 0.2794 1 9.9 slower 32.90
+3 3 {3 fused res+LN} 0.2670 0.2665 0.2677 1 -2.0 faster 34.23
+4 4 {4 three streams} 0.2682 0.2677 0.2684 3 1.2 slower 28.15
+5 5 {5 CUDA Graph} 0.2588 0.2580 0.2593 4 -9.4 faster 4.24

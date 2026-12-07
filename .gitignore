@@ -20,3 +20,6 @@ GIT_SHA
 # raw job output and profiler files; the results/*.csv files stay tracked
 results/raw/
 *.nsys-rep
+
+# LaTeX build output (tectonic writes report.pdf next to report.tex)
+report/*.pdf

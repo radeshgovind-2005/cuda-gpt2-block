@@ -1,0 +1,6 @@
+op label cpu_us v1_us best_us best_v v1_speedup best_speedup cpu_speedup
+gelu GELU 20109.231 7.053 5.929 2 2851.2 1.19 3392
+residual Residual 155.841 6.492 6.492 1 24.0 1.00 24
+layernorm LayerNorm 469.832 79.862 3.770 2 5.9 21.18 125
+softmax Softmax 2100.010 91.116 4.024 2 23.0 22.64 522
+attention Attention 11018.605 493.405 66.334 2 22.3 7.44 166

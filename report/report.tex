@@ -1,0 +1,168 @@
+\documentclass[10pt,a4paper]{article}
+% The assignment asks for the course's LaTeX template in report/. It was not
+% published (checked 2026-12-07), so this is a plain article with the same
+% limits: 4 pages of text and figures + 1 page for references and comments.
+\usepackage[margin=1.7cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage[hidelinks]{hyperref}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usetikzlibrary{arrows.meta}
+
+\captionsetup{font=small, labelfont=bf}
+\setlist{nosep, leftmargin=1.2em}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{0pt}
+\lstset{language=C++, basicstyle=\ttfamily\scriptsize, columns=fullflexible,
+        keywordstyle=\color{blue!60!black}, commentstyle=\color{gray},
+        frame=leftline, xleftmargin=1em, aboveskip=2pt, belowskip=2pt}
+
+\input{figures/numbers.tex}   % every number below comes from results/*.csv
+\input{figures.tex}
+
+\title{\vspace{-1.2cm}One GPT-2 block on an NVIDIA L4:\\ from \pARound\ to \pFRound\ $\mu$s, one measured change at a time}
+\author{Radesh Govind \quad Computação Paralela 26/27, Project 2 \quad (solo, authorized)}
+\date{\vspace{-0.6cm}Code: commit \texttt{\runSha}. All numbers: one job on \texttt{\runNode}.}
+
+\begin{document}
+\maketitle
+\vspace{-0.4cm}
+
+% =====================================================================
+\section{Goal, and why it is hard to measure}
+
+A \emph{transformer block} is the repeated unit of a language model like GPT-2. Ours takes 8 sequences of 128 tokens, each token a vector of 256 numbers, and runs: LayerNorm $\rightarrow$ attention $\rightarrow$ residual add $\rightarrow$ LayerNorm $\rightarrow$ a two-layer network with GELU $\rightarrow$ residual add. The matrix products (GEMMs) come from NVIDIA's cuBLAS library. We wrote the other five operations as CUDA \emph{kernels} (functions that run on the GPU): GELU, residual, LayerNorm, softmax and attention. Then we made the whole block (the \emph{pipeline}) faster.
+
+The goal was three numbers per kernel, \emph{CPU reference vs naive GPU (v1) vs optimized GPU (v2+)}, and one number per pipeline change, each with a reason. The CPU takes \pCpuMs\ ms for one pass. The kit's GPU pipeline takes \pAUs\ $\mu$s. Ours takes \pFUs\ $\mu$s: \pSpeedupGpu$\times$ faster than the kit, about \pSpeedupBest$\times$ faster than the CPU.
+
+At this size every tensor is 1--4 MB, and many kernels run for under 10 $\mu$s. So the hard part was not writing fast kernels; it was \emph{knowing} whether a change helped. Most of Section~2 is about that.
+
+% =====================================================================
+\section{Setup and method}
+
+\textbf{Hardware.} One NVIDIA L4 GPU on the course cluster: 58 \emph{SMs} (the GPU's cores, each running many threads at once), a 48 MB \emph{L2 cache} (fast on-chip memory shared by all SMs) and GDDR6 main memory (\emph{DRAM}), 300 GB/s on paper. We do not trust the paper value: our own copy kernel reaches \ceilDram\ GB/s from DRAM and \ceilLtwo\ GB/s from L2. These two \emph{ceilings} are what ``\% of peak'' means below.
+
+\textbf{Correctness first.} Every kernel is checked against the CPU reference within the kit's tolerance (1e-3; 1e-4 for residual; 2e-2 for the whole block). We found that the kit's tests could pass wrong code: the GELU test ignored its own result, the check let NaN through, and the block's check read the untimed warm-up's output. We closed each hole (fill outputs with NaN first, count non-finite values) and prove each fix with a deliberately broken kernel that must FAIL. That ``negatives'' run is part of every proof job.
+
+\textbf{Timing.} Times come from CUDA events. \emph{Warm} = the median of 11 runs of 100 back-to-back launches; the data then sits in L2, as it does inside the pipeline. \emph{Cold} = before each launch we write 96 MB to push the data out of L2, so it comes from DRAM. Pipeline times: 11 separate runs of \texttt{block\_forward}, each averaging 10 passes. We report median [min, max]. The GPU clock cannot be locked here, so our rule is strict: \emph{a change is faster only if its median is below the other's minimum}; otherwise we call them equal.
+
+\textbf{No profiler counters.} \texttt{nvprof} does not support this GPU, \texttt{ncu} is denied counter access, and the installed \texttt{nsys} crashed. So instead of hardware metrics we use: \emph{effective bandwidth} (the minimum bytes an operation must move, divided by its time), the compiler's register report, and a search of the machine code (SASS) for the instruction an optimization should create, e.g.\ 128-bit loads for \texttt{float4}.
+
+% =====================================================================
+\section{The kernels: idea, code, number, reason}
+
+\begin{figure}[t]
+\centering
+\begin{minipage}[t]{0.49\linewidth}\figKernels
+\captionof{figure}{Warm time per launch, log scale. The best version is v2 for every op except residual, where v1 stays. Bars are medians of 11 runs.}\label{fig:kernels}\end{minipage}\hfill
+\begin{minipage}[t]{0.49\linewidth}\figCeiling
+\captionof{figure}{Effective bandwidth as \% of our copy kernel. Near 100\% = no more to gain from memory. Above 100\% (GELU, residual) is a timing artifact: their writes are still in L2 when the timer stops.}\label{fig:ceiling}\end{minipage}
+\vspace{-0.3cm}
+\end{figure}
+
+\begin{table}[b]
+\centering\small
+\caption{Every kernel version. Warm: median [min, max] of 11 runs, data in L2. Cold: median of 11, data from DRAM. GB/s and \% use the cold time against our DRAM copy (\ceilDram\ GB/s). Bold: the version the pipeline uses (softmax is not in the pipeline; attention does its own).}\label{tab:kernels}
+\vspace{-0.2cm}
+\input{figures/kernel_table.tex}
+\vspace{-0.3cm}
+\end{table}
+
+Figure~\ref{fig:kernels} shows where each kernel started and ended; Figure~\ref{fig:ceiling} shows how much room was left. Table~\ref{tab:kernels} has every version, warm and cold. A GPU runs threads in groups of 32 called \emph{warps}, and groups warps into \emph{blocks}. Most of our gains came from one question: \emph{which threads work on which data?}
+
+\textbf{GELU and residual (one value in, one out).} v1 uses one thread per value. v2 uses \texttt{float4}: each thread loads 4 values in one 128-bit instruction, and loops over the array (a \emph{grid-stride loop}). GELU: \kGeluAWarm\ $\rightarrow$ \kGeluBWarm\ $\mu$s, faster. Residual: \kResidualAWarm\ $\rightarrow$ \kResidualBWarm\ $\mu$s, \emph{slower}, so the pipeline keeps v1. Why: both already run at the memory ceiling (Figure~\ref{fig:ceiling}, cold $\geq$ 100\%), so fewer instructions cannot help memory. GELU also does math (\texttt{tanhf}), which v2's fewer, busier threads do more cheaply. At \kGeluBWarm\ $\mu$s these kernels are mostly launch cost.
+
+\textbf{LayerNorm (normalize each row of 256 values).} v1 gives one thread a whole row: only 1024 threads on a GPU that holds tens of thousands, and neighbouring threads read memory 1 KB apart. v2 gives each row to a warp: the 32 threads read neighbouring values together (\emph{coalesced}), keep them in registers, and sum them with \emph{warp shuffles} (threads read each other's registers directly; 5 steps, no shared memory):
+\begin{lstlisting}[float=false]
+for (int offset = 16; offset > 0; offset /= 2) v += __shfl_xor_sync(0xffffffff, v, offset);  // every lane ends with the sum
+\end{lstlisting}
+\kLayerNormAWarm\ $\rightarrow$ \kLayerNormBWarm\ $\mu$s, \kLayerNormSpeedupBest$\times$. A v3 with one 256-thread block per row was slower warm (\kLayerNormCWarm\ $\mu$s, its block-wide barriers cost more than they save) but faster cold (\kLayerNormCCold\ vs \kLayerNormBCold\ $\mu$s): v2 launches only 128 blocks, too few to keep enough memory requests in flight when data comes from DRAM. The pipeline runs warm, so it uses v2.
+
+\textbf{Softmax (each row becomes probabilities).} Same story: v2, one warp per row with shuffles for the max and the sum, takes \kSoftmaxAWarm\ $\rightarrow$ \kSoftmaxBWarm\ $\mu$s (\kSoftmaxSpeedupBest$\times$). Cold it reaches \kSoftmaxBColdPct\% of the DRAM copy: there is nothing left to gain. The assignment suggests \emph{online softmax}~\cite{milakov} (one pass keeps a running max and rescales the running sum). Our v3 does that and is slower (\kSoftmaxCWarm\ $\mu$s): its benefit is saving a second read of a row that does not fit in registers, but a 128-value row fits (4 per thread), so v2 already reads it once and v3 only adds work.
+
+\textbf{Attention (the centerpiece).} Each query compares itself with every earlier key (causal), turns the scores into weights with a softmax, and sums the values. v1 gives one thread to each query; that thread reads all keys and values from memory and keeps its 128 scores in \emph{local memory} (slow, per-thread memory in DRAM; the SASS shows 13 local loads). v2 uses \emph{shared-memory tiling}, as the assignment requires (Figure~\ref{fig:attention}): one block takes 32 queries, loads a tile of 32 keys into \emph{shared memory} (fast memory shared by one block), and all 32 queries reuse it. Scores live in shared memory too, and tiles of future keys are skipped:
+\begin{lstlisting}
+for (int kt = 0; kt <= qt; kt++) {                       // only tiles up to the diagonal
+    for (int i = tid; i < TILE * HS; i += nthreads) Ks[i] = k[...];   // load once
+    __syncthreads();                                     // wait until the tile is in
+    // each query row: 4 threads x 16 dims, combined with 2 warp shuffles
+}
+\end{lstlisting}
+\kAttentionAWarm\ $\rightarrow$ \kAttentionBWarm\ $\mu$s, \kAttentionSpeedupBest$\times$. Tile 16 (v3) is slower (\kAttentionCWarm\ $\mu$s): less reuse per load. Attention is not memory-bound (\kAttentionBWarmPct\% of the L2 ceiling), so what limits v2 now is parallelism: only 128 blocks for 58 SMs, the last query tile does 4 tiles of work while the first does 1, and shared memory allows 3 blocks per SM.
+
+\begin{figure}[t]
+\centering
+\begin{minipage}[c]{0.44\linewidth}\centering\figAttention\end{minipage}\hfill
+\begin{minipage}[c]{0.53\linewidth}
+\captionof{figure}{Tiled attention for one head (T = 128 tokens, tiles of 32). A block computes the scores of 32 queries (one tile row). It loads one K tile at a time into shared memory, so each key is read from memory once per block, not once per query: 32$\times$ less K traffic. Crossed tiles are future keys; causality masks them, so they are never loaded (3/8 of the work at T = 128). The same loop runs again over V tiles to form the output.}\label{fig:attention}
+\end{minipage}
+\vspace{-0.3cm}
+\end{figure}
+
+% =====================================================================
+\section{The pipeline: six variants, each measured against its base}
+
+\begin{figure}[t]
+\centering\figPipeline
+\vspace{-0.2cm}
+\caption{One forward pass. Left: all variants on one scale; the big drop is variant 1. Right: variants 1--5 zoomed in, with min--max over 11 runs; each label is the verdict against that variant's base by our rule (2 and 3 are compared with 1, 4 with 3, 5 with 4).}\label{fig:pipeline}
+\vspace{-0.3cm}
+\end{figure}
+
+Each pipeline \emph{variant} is a row in a table inside \texttt{block\_forward}; it names a base and adds one change, so every gain is measured alone (Figure~\ref{fig:pipeline}).
+
+\textbf{1. Best kernel per op}: \pAUs\ $\rightarrow$ \pBUs\ $\mu$s. Almost all of it is attention (\kAttentionAWarm\ $\rightarrow$ \kAttentionBWarm\ $\mu$s measured alone). After this, attention is about a quarter of the pass and the cuBLAS GEMMs a large part of the rest (the QKV GEMM alone takes \qFused\ $\mu$s), so no small-kernel trick can move the total much (Amdahl's law: the part you do not speed up limits the whole).
+
+\textbf{2. QKV as three GEMMs} (to remove three copies that split the QKV output): \emph{slower} by \pCDelta\ $\mu$s. Measured alone, one $1024\times768$ GEMM takes \qFused\ $\mu$s; three $1024\times256$ GEMMs take \qSerial\ $\mu$s. Small GEMMs use the GPU worse than one large one, and that costs more than the copies saved.
+
+\textbf{3. Fused residual + LayerNorm} (one kernel instead of two; map fusion): faster by \pDDelta\ $\mu$s. Small and real: it saves one launch and one 1 MB read from L2.
+
+\textbf{4. Q, K, V on three streams} (a \emph{stream} is a queue of GPU work; separate streams may run at once): \emph{slower} by \pEDelta\ $\mu$s. The three GEMMs do overlap in part (\qSerial\ $\rightarrow$ \qStreams\ $\mu$s), but that only ties with one GEMM plus its copies (\qFusedCopies\ $\mu$s). In five jobs on two nodes, variant 4 was never faster than variant 3.
+
+\textbf{5. CUDA Graph} (record the whole pass once, replay it with one call): faster by \pFDelta\ $\mu$s, the best pass. Why it helps is not obvious. The CPU needs \pEHost\ $\mu$s to queue a pass without the graph and \pFHost\ $\mu$s with it; both are far below the GPU's \pFUs\ $\mu$s, so the CPU was never the bottleneck. The likely gain is on the GPU side: each kernel launch and each stream fork/join leaves a small gap before the next kernel starts~\cite{llamacpp}. The graph holds 11 kernels and 2 small memsets from cuBLAS; \pFDelta\ $\mu$s over 11 kernel boundaries is under 1 $\mu$s each, less than the \ceilLaunch\ $\mu$s that separates two empty kernels launched back to back on this GPU. That is consistent, not proven: we have no timeline. Recording and preparing the graph cost about 0.46 ms once (job output), so it pays off after about 50 passes, as in real inference, where the same block runs over and over.
+
+% =====================================================================
+\section{What did not work, and what it taught us}
+
+Six of our changes were slower and are kept as measured results: residual v2 (already at the memory limit), LayerNorm v3 warm (barriers), online softmax (the row fits in registers), attention with 16-wide tiles (less reuse), QKV as three GEMMs and three streams (small GEMMs fill the GPU worse). Each had a sound idea; each lost because of the \emph{size} of this problem. They all point the same way: at 1--4 MB per tensor, launches and GPU fill dominate, not arithmetic.
+
+\textbf{Limits.} No hardware counters, so ``why'' is inferred from timing, bandwidth and SASS, never measured directly. Clocks are not locked; spreads are small (under 1\% for the pipeline) but the absolute times differ by about 1\% between nodes, so we compare only rows from one job. Only the default sizes were measured. Cold numbers above 100\% are an upper bound. We did not write the GEMMs, which are now most of the pass.
+
+\textbf{Learnings.} (1) Measure the ceiling before optimizing: it tells you when to stop (softmax, residual). (2) The big wins came from mapping work to warps and blocks (coalescing, shuffles, tiles), not from instruction tricks. (3) Concurrency is not free: three overlapping GEMMs still lost to one larger GEMM. (4) Make wrong code fail before trusting a PASS: the kit's own tests could not.
+
+\textbf{Future work.} QKV as one strided-batched GEMM~\cite{stridedbatched}; a graph over variant 3 (needs asynchronous copies); a fused, FlashAttention-style attention~\cite{flashattention} with online softmax inside, to free shared memory and raise occupancy; GELU inside the first FFN GEMM (cuBLASLt epilogue); sweeps over sequence length, where tiling and online softmax should matter more.
+
+% =====================================================================
+\clearpage
+\section*{References, acknowledgements, contributions and comments}
+\small
+\begin{thebibliography}{9}\setlength{\itemsep}{0pt}
+\bibitem{kit} MEI-ParallelComputingLabs, \emph{compar2627\_project2} starter kit (CPU reference, tests, pipeline). Derived from A.~Karpathy, \emph{llm.c}, \url{https://github.com/karpathy/llm.c}.
+\bibitem{milakov} M.~Milakov, N.~Gimelshein, ``Online normalizer calculation for softmax,'' arXiv:1805.02867, 2018.
+\bibitem{flashattention} T.~Dao et al., ``FlashAttention: fast and memory-efficient exact attention with IO-awareness,'' NeurIPS 2022.
+\bibitem{cudaguide} NVIDIA, \emph{CUDA C Programming Guide} 11.8: shared memory, streams (3.2.7.5), CUDA Graphs (3.2.7.6).
+\bibitem{cublas} NVIDIA, \emph{cuBLAS documentation}: parallelism with streams (2.1.6), CUDA Graphs support (2.1.12).
+\bibitem{stridedbatched} NVIDIA blog, ``Pro Tip: cuBLAS Strided Batched Matrix Multiply.''
+\bibitem{graphsblog} A.~Gray, ``Getting Started with CUDA Graphs,'' NVIDIA blog, 2019.
+\bibitem{llamacpp} NVIDIA blog, ``Optimizing llama.cpp AI Inference with CUDA Graphs.''
+\bibitem{goldyloc} GOLDYLOC, arXiv:2409.02227 (GEMMs assume they own the whole GPU).
+\bibitem{lectures} Course lectures 03 (map fusion), 08--09, 10--12 (streams, events, graphs, coalescing, tiling, shuffles), Optimization Example.
+\end{thebibliography}
+Every source was read before use and is listed with quotes and links in \texttt{docs/research/prior-art.md}. Ideas were taken (warp-per-row reductions, tiling, online softmax, fusion), never code: llm.c's kernels were studied, then ours were written from the idea.
+
+\textbf{Contributions.} Solo project, authorized by the instructor. All design, code, measurements and writing by Radesh Govind.
+
+\textbf{AI assistance.} Claude (Anthropic) was used throughout as a pair programmer and reviewer: to draft code and scripts that I then read and tested on the cluster, to find and check sources, to review each pull request against the raw output, and to draft and check this report against the CSVs. Every number was produced by the committed scripts on the cluster. I can explain every line.
+
+\textbf{Reproduce.} \texttt{scripts/submit.sh all} runs, on a cluster node, the tests, the negative cases, the pipeline (\texttt{block\_forward 1 gpu 0..5}, 11 runs each) and the kernel bench, and writes \texttt{results/*.csv}. \texttt{python3 scripts/plots.py} turns those CSVs into this report's figures and numbers. The full log of decisions and surprises is \texttt{LOGS.md}; every change has its own pull request with raw output.
+
+\textbf{Comments.} The course \texttt{report/} template was not available, so this uses a plain article with the same page limits. Profiling as the assignment describes it (\texttt{nvprof} metrics) was not possible on the L4; the method in Section~2 replaces it.
+\end{document}

@@ -1,0 +1,114 @@
+% Figures of the report. Data: figures/data/*.dat, written by scripts/plots.py
+% from results/*.csv. Nothing here holds a number by hand, except the sizes
+% in the attention diagram (T = 128, tile = 32, from the code).
+
+% ---------------------------------------------------------------- Figure 1
+\newcommand{\figKernels}{%
+\begin{tikzpicture}
+\begin{axis}[
+  width=\linewidth, height=5.2cm,
+  ybar, bar width=6pt, ymode=log, log origin=infty,
+  ymin=1, ymax=300000,
+  ylabel={time per launch ($\mu$s, log)},
+  symbolic x coords={GELU,Residual,LayerNorm,Softmax,Attention},
+  xtick=data, xticklabel style={font=\footnotesize},
+  yticklabel style={font=\footnotesize}, ylabel style={font=\footnotesize},
+  legend style={font=\footnotesize, at={(0.5,1.02)}, anchor=south, legend columns=3, draw=none},
+  nodes near coords, nodes near coords style={font=\tiny, rotate=90, anchor=west},
+  point meta=rawy, every node near coord/.append style={/pgf/number format/precision=1},
+  enlarge x limits=0.15,
+]
+\addplot[fill=gray!50, draw=gray] table[x=label, y=cpu_us] {figures/data/kernels.dat};
+\addplot[fill=orange!60, draw=orange!80!black] table[x=label, y=v1_us] {figures/data/kernels.dat};
+\addplot[fill=blue!55, draw=blue!70!black] table[x=label, y=best_us] {figures/data/kernels.dat};
+\legend{CPU reference, GPU v1 (naive), GPU best version}
+\end{axis}
+\end{tikzpicture}}
+
+% ---------------------------------------------------------------- Figure 2
+\newcommand{\figCeiling}{%
+\begin{tikzpicture}
+\begin{axis}[
+  width=\linewidth, height=5.2cm,
+  ybar, bar width=3.2pt,
+  ymin=0, ymax=135,
+  ylabel={\% of our copy kernel},
+  symbolic x coords={GELU-v1,GELU-v2,Residual-v1,Residual-v2,LayerNorm-v1,LayerNorm-v2,LayerNorm-v3,Softmax-v1,Softmax-v2,Softmax-v3,Attention-v1,Attention-v2,Attention-v3},
+  xtick=data, xticklabel style={font=\tiny, rotate=55, anchor=east},
+  yticklabel style={font=\footnotesize}, ylabel style={font=\footnotesize},
+  legend style={font=\footnotesize, at={(0.5,1.02)}, anchor=south, legend columns=1, draw=none},
+  enlarge x limits=0.05,
+  extra y ticks={100}, extra y tick style={grid=major, grid style={dashed, black}},
+]
+\addplot[fill=teal!60, draw=teal!80!black] table[x=label, y=cold_pct] {figures/data/ceiling.dat};
+\addplot[fill=violet!45, draw=violet!80!black] table[x=label, y=warm_pct] {figures/data/ceiling.dat};
+\legend{{cold, vs DRAM copy (\ceilDram\ GB/s)}, {warm, vs L2 copy (\ceilLtwo\ GB/s)}}
+\end{axis}
+\end{tikzpicture}}
+
+% ---------------------------------------------------------------- Figure 3
+% Left: all variants, full scale. Right: variants 1-5 zoomed in, min-max bars,
+% each bar labelled with the verdict against its base (the min/median rule).
+\newcommand{\figPipeline}{%
+\begin{tikzpicture}
+\begin{axis}[
+  name=left, width=0.36\linewidth, height=5.0cm,
+  ybar, bar width=5pt, ymin=0, ymax=1000,
+  ylabel={$\mu$s per forward pass}, ylabel style={font=\footnotesize},
+  xtick={0,...,5}, xlabel={variant}, xlabel style={font=\footnotesize},
+  xticklabel style={font=\footnotesize},
+  yticklabel style={font=\footnotesize}, enlarge x limits=0.12,
+  nodes near coords, nodes near coords style={font=\tiny},
+  point meta=y, every node near coord/.append style={/pgf/number format/precision=0},
+]
+\addplot[fill=blue!55, draw=blue!70!black] table[x=x, y expr=\thisrow{median_ms}*1000]
+  {figures/data/pipeline.dat};
+\end{axis}
+\begin{axis}[
+  at={(left.east)}, anchor=west, xshift=1.2cm,
+  width=0.62\linewidth, height=5.0cm,
+  ybar, bar width=14pt, ymin=250, ymax=285,
+  xmin=0.5, xmax=5.5, restrict x to domain=1:5,
+  xtick={1,2,3,4,5},
+  xticklabels={1 best kernels, 2 sliced QKV, 3 fused res+LN, 4 three streams, 5 CUDA Graph},
+  xticklabel style={font=\tiny, align=center, text width=1.3cm},
+  yticklabel style={font=\footnotesize},
+  nodes near coords, nodes near coords style={font=\tiny, above=3pt},
+  point meta=explicit symbolic,
+]
+\addplot[fill=blue!55, draw=blue!70!black,
+  error bars/.cd, y dir=both, y explicit, error bar style={black}]
+  table[x=x, y expr=\thisrow{median_ms}*1000,
+        y error plus expr=(\thisrow{max_ms}-\thisrow{median_ms})*1000,
+        y error minus expr=(\thisrow{median_ms}-\thisrow{min_ms})*1000,
+        meta=verdict] {figures/data/pipeline.dat};
+\end{axis}
+\end{tikzpicture}}
+
+% ---------------------------------------------------------------- Figure 4
+% Tiled attention, T = 128 and tile = 32 (4 x 4 tiles), drawn for one head.
+\newcommand{\figAttention}{%
+\begin{tikzpicture}[x=0.55cm, y=0.55cm, font=\scriptsize]
+  % score matrix: rows = queries, columns = keys
+  \foreach \i in {0,...,3} \foreach \j in {0,...,3} {
+    \pgfmathsetmacro{\up}{\j>\i ? 1 : 0}
+    \ifdim\up pt>0.5pt
+      \draw[gray!60, fill=gray!10] (\j,-\i) rectangle ++(1,-1);
+      \draw[gray!60] (\j,-\i) -- ++(1,-1) (\j+1,-\i) -- ++(-1,-1);
+    \else
+      \draw[fill=blue!12] (\j,-\i) rectangle ++(1,-1);
+    \fi }
+  % the block working on query tile 2
+  \draw[very thick, red!70!black] (0,-2) rectangle (3,-3);
+  \node[anchor=east, align=right] at (-0.1,-2.5) {1 block =\\32 queries};
+  \node[anchor=south] at (2,0.05) {keys $\rightarrow$};
+  \node[anchor=south, rotate=90] at (-2.6,-2) {queries $\rightarrow$};
+  \node[anchor=west, align=left] at (4.2,-0.5) {crossed: future keys,\\masked, never loaded};
+  \node[anchor=west, align=left] at (4.2,-2.5) {red: tiles this block\\loads, one at a time};
+  % shared memory box
+  \draw[thick, fill=orange!20] (4.3,-4.1) rectangle (7.6,-3.4);
+  \node at (5.95,-3.75) {shared: K or V tile};
+  \draw[->, thick] (2.5,-3.0) to[out=-60, in=180] (4.3,-3.75);
+  \node[anchor=north, align=center, text width=7cm] at (3.3,-4.3)
+    {each K/V tile is read from memory once\\and reused by all 32 queries of the block};
+\end{tikzpicture}}
