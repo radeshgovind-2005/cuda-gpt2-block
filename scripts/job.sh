@@ -26,7 +26,7 @@ if [ "$mode" = block ] || [ "$mode" = all ]; then
   run bin-time/block_forward 1 gpu
   run bin-time/block_forward 1 cpu
   run bin-check/block_forward 2 gpu        # two-argument form: must behave as the kit's
-  for p in 1 2 3; do run bin-check/block_forward 1 gpu "$p"; done   # every pipeline variant
+  for p in 1 2 3 4; do run bin-check/block_forward 1 gpu "$p"; done   # every pipeline variant
 fi
 if [ "$mode" = ceilings ] || [ "$mode" = all ]; then
   mkdir -p results
@@ -40,6 +40,10 @@ fi
 
 if [ "$mode" = measure ] || [ "$mode" = all ]; then
   run scripts/measure.sh
+  # PR 12: the QKV step alone, 1 GEMM vs 3 GEMMs on 1 stream vs on 3 streams.
+  nvcc -O3 -arch=sm_89 -Iinclude tools/probe/qkv_streams.cu src/assemble/linear_forward.cu -lcublas \
+       -o bin-time/qkv_streams \
+    && run bin-time/qkv_streams "$(cat GIT_SHA)" results/qkv.csv
 fi
 if [ "$mode" = sass ] || [ "$mode" = measure ] || [ "$mode" = all ]; then
   echo "### sass check (v1 kernels: expect some LDG.E = global loads, 0 float4 loads, 0 shuffles)"

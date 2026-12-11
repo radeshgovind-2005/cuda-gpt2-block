@@ -1,0 +1,8 @@
+sha,node,date,config,unit,R,K,median,min,max
+d42a359-dirty,alakazam-05,2026-12-07T08:27:09,qkv_fused_1gemm,us,200,11,37.572,34.811,37.949
+d42a359-dirty,alakazam-05,2026-12-07T08:27:09,qkv_serial_3gemm,us,200,11,60.600,59.417,66.688
+d42a359-dirty,alakazam-05,2026-12-07T08:27:09,qkv_streams_3gemm,us,200,11,47.732,42.373,48.548
+9848f7f,alakazam-05,2026-12-07T08:40:38,qkv_fused_1gemm,us,200,11,37.657,34.775,39.807
+9848f7f,alakazam-05,2026-12-07T08:40:38,qkv_fused_copies,us,200,11,48.118,47.432,49.756
+9848f7f,alakazam-05,2026-12-07T08:40:38,qkv_serial_3gemm,us,200,11,59.382,58.588,63.406
+9848f7f,alakazam-05,2026-12-07T08:40:38,qkv_streams_3gemm,us,200,11,47.427,41.938,47.790
