@@ -21,3 +21,17 @@ GIT_SHA
 results/raw/
 *.nsys-rep
 
+
+# LaTeX build files (report/report.pdf stays tracked)
+report/*.aux
+report/*.bbl
+report/*.blg
+report/*.log
+report/*.out
+report/*.fls
+report/*.fdb_latexmk
+report/*.synctex.gz
+report/*.toc
+
+# editor swap files
+*.swp

@@ -3,7 +3,7 @@
 *   **Author:** Radesh Govind
 *   **Status:** Proposed
 *   **Date:** 2026-12-04
-*   **Predecessor:** [`concepts_brief.md`](../../concepts_brief.md) ("the brief"; after Goldfish review round 1)
+*   **Predecessor:** [`concepts_brief.md`](../reviews/concepts_brief.md) ("the brief"; after Goldfish review round 1)
 *   **Supersedes:** the stage and PR lists in [`docs/ROADMAP.md`](../ROADMAP.md) sections 4-5, where the two disagree
 
 --------------------------------------------------------------------------------
@@ -593,8 +593,8 @@ row can be re-run from the final commit (CUJ 3).
 
 ## Additional Resources
 
-*   [`concepts_brief.md`](../../concepts_brief.md) and
-    [`brainstorm_review_report.md`](../../brainstorm_review_report.md): decisions and
+*   [`concepts_brief.md`](../reviews/concepts_brief.md) and
+    [`brainstorm_review_report.md`](../reviews/brainstorm_review_report.md): decisions and
     the Goldfish review findings behind them.
 *   [`docs/ROADMAP.md`](../ROADMAP.md): lecture map (section 6) and the
     first PR template (section 7, replaced below).

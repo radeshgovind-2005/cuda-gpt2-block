@@ -182,7 +182,9 @@ docs/designs/            the design doc (the build plan)
 docs/starter-kit-README.md  the starter kit's own README
 docs/ROADMAP.md          stages, PRs, grading map
 docs/research/           prior art and sources
+docs/reviews/            design-stage review reports and the concepts brief
 docs/env/                raw environment captures
 results/                 benchmark CSVs and figures (per PR)
+report/                  the report: report.tex on the course template (acmart), report.pdf
 LOGS.md                  session log: decisions, sources, measurements, surprises
 ```
