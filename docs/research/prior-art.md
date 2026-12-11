@@ -146,3 +146,17 @@ Source: NVIDIA Ada whitepaper v2.1, Appendix D, plus the Ada Tuning Guide.
 * An explicit NVIDIA statement that nvprof refuses compute capability 8.0+. Only "deprecated; Volta is the last fully supported" was confirmed. We will see what happens on the L4 in PR 0.
 * Measured L4 launch overhead: no public number was found. Measure it yourself, which also makes a good report data point.
 * The OneFlow softmax blog (403) and UIUC ECE408 (404) could not be opened, so they are excluded.
+
+---
+
+## 5. Report bibliography check (PR 14) — cuda-researcher agent, 2026-12-07
+
+Every entry of `report/report.tex` was re-opened and checked. Corrections applied:
+* Milakov & Gimelshein, arXiv:1805.02867 (2018): one pass computes the max and the normalizer; "It reduces memory accesses from 4 down to 3 per vector element for the Softmax function evaluation." https://arxiv.org/abs/1805.02867
+* Dao, Fu, Ermon, Rudra, Ré, "FlashAttention", NeurIPS 2022, arXiv:2205.14135: "uses tiling to reduce the number of memory reads/writes"; "does not read and write the large N×N attention matrix to HBM". https://arxiv.org/abs/2205.14135
+* C. Cecka, "Pro Tip: cuBLAS Strided Batched Matrix Multiply", NVIDIA blog, 2017. A. Gray, "Getting Started with CUDA Graphs", 2019. A. Gray, "Optimizing llama.cpp AI Inference with CUDA Graphs", 2024 (quote verified: "Instead, the overheads are due to GPU-side activities associated with each kernel launch.").
+* Pati, Aga, Jayasena, Sinclair, "Global Optimizations & Lightweight Dynamic Logic for Concurrency" (GOLDYLOC), arXiv:2409.02227, 2024, preprint.
+* J. Luitjens, "CUDA Pro Tip: Increase Performance with Vectorized Memory Access" (2013, updated 2025 with R. Devaramani); M. Harris, "CUDA Pro Tip: Write Flexible Kernels with Grid-Stride Loops" (2013); J. Luitjens, "Faster Parallel Reductions on Kepler" (2014): "Shuffle does not use any shared memory."
+* CUDA C++ Best Practices Guide, "Effective Bandwidth Calculation": effective bandwidth = ((B_r + B_w) / 10^9) / time.
+* llm.c: `dev/cuda` holds `layernorm_forward.cu`, `softmax_forward.cu`, `attention_forward.cu`. https://github.com/karpathy/llm.c/tree/master/dev/cuda
+* **Not verified:** the Ada whitepaper's L4 appendix (the PDF text could not be extracted), so section 3's "Ada whitepaper v2.1, Appendix D" stays unconfirmed. The report cites instead the L4 product page (300 GB/s, 30.3 TFLOPS) and our own probe for 58 SMs and the 48 MiB L2 (`docs/env/probe-2026-12-04.txt`).
