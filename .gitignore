@@ -35,3 +35,6 @@ report/*.toc
 
 # editor swap files
 *.swp
+
+# private working log (kept locally, not published)
+LOGS.md

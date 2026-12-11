@@ -1,190 +1,189 @@
-# cuda-gpt2-block
+# GPU Optimization of a GPT-2 Transformer Block in CUDA
 
-A GPT-2-style transformer block (forward pass) written in CUDA. The inputs are synthetic, and every kernel is checked against a CPU reference.
+One block of the GPT-2 language model, rewritten for an **NVIDIA L4 GPU** and made **~3.3× faster** than the GPU starting point, and **over 2,000× faster** than the original CPU code.
 
-The project compares naive kernels with optimized ones, then optimizes the whole pipeline. Every change is measured and explained.
-
-* **Context:** Computação Paralela 2026/27 (NOVA FCT), Project 2. Solo work, authorized by the instructor.
-* **Status:** PR 0 done (starter kit imported, cluster scripts work, ceilings measured). Next: PR 0.5. See the design doc [`docs/designs/cuda-gpt2-block.md`](docs/designs/cuda-gpt2-block.md) for the plan, [`docs/ROADMAP.md`](docs/ROADMAP.md) for the course rules, [`LOGS.md`](LOGS.md) for the session-by-session log, and [`docs/research/prior-art.md`](docs/research/prior-art.md) for prior work and sources.
+The full report at [`report/report.pdf`](report/report.pdf).
 
 ---
 
-## 1. What is being built
+## What is this about?
 
-One pre-LayerNorm GPT-2 block, forward pass only:
+**GPT-2** is a small language model: give it some words and it predicts the next one. Inside, the words pass through a stack of **12 identical blocks**. Each block lets every word pick up a bit more context from the words before it. Because all 12 blocks are the same, making **one block** fast makes the whole model fast. That one block is what this project optimizes.
 
-```
-x -> LayerNorm -> QKV projection (cuBLAS) -> causal multi-head attention -> output projection (cuBLAS) -> + x
-  -> LayerNorm -> FFN1 (cuBLAS) -> GELU -> FFN2 (cuBLAS) -> + residual
-```
+- **Where we started:** the course starter kit had a plain, single-threaded **CPU** version of the block, plus a slow but correct first **GPU** version.
+- **What we did:** we wrote our own GPU code for each step (first simple, then faster versions), checked every result against the CPU, and then reorganized the whole block so the GPU wastes less time.
+- **The input:** 8 sentences of 128 words each. Each word is a list of 256 numbers.
 
-* **Sizes:** batch B = 8, sequence T = 128, model width C = 256, heads NH = 4, head size HS = 64, FFN width = 4C = 1024. All values are fp32.
-* **Kernels written here:** GELU, residual add, LayerNorm, softmax, and causal attention. The matrix multiplications use cuBLAS and are not part of the work.
-* **Versions:** each kernel has a naive version 1 and optimized versions 2 and up. The pipeline (`block_forward`) is then optimized as a whole.
+A program that runs on the GPU is called a **kernel**. A GPU runs thousands of small threads at the same time, so a kernel is fast only when those threads cooperate well.
 
 ---
 
-## 2. Hardware and software environment
+## The steps inside one block (in plain words)
 
-Measured on **2026-12-04** on node `alakazam-06`. The raw output is in [`docs/env/probe-2026-12-04.txt`](docs/env/probe-2026-12-04.txt) and the probe source is in [`tools/probe/`](tools/probe/). Every number in the report should come from this environment.
-
-### 2.1 GPU: NVIDIA L4
-
-| Property | Value | Source |
+| Step | What it does | Everyday picture |
 |---|---|---|
-| GPU | NVIDIA L4 (Ada Lovelace, AD104) | nvidia-smi |
-| Compute capability | **8.9** (`sm_89`) | `cudaGetDeviceProperties` |
-| Streaming multiprocessors (SMs) | 58 (128 FP32 cores each, 7424 total) | probe; Ada whitepaper |
-| Max SM clock | 2040 MHz | probe |
-| Memory | 22.5 GiB usable GDDR6 (24 GB nominal), 192-bit bus, memory clock 6251 MHz | probe |
-| **Theoretical DRAM bandwidth** | **300 GB/s** (= 2 x 6251 MHz x 192 bit / 8) | probe; whitepaper |
-| **L2 cache** | **48 MiB** (50,331,648 bytes); up to 36 MiB can be set aside as "persisting" | probe |
-| Shared memory | 48 KiB per block by default (static); **99 KiB per block with opt-in**; 100 KiB per SM | probe |
-| Registers | 65,536 per SM and per block | probe |
-| Threads | 1024 per block max; 1536 per SM (48 warps); max 24 blocks per SM | probe |
-| Warp size | 32 | probe |
-| Copy engines / concurrent kernels | 2 async engines; concurrent kernels supported | probe |
-| FP32 peak | 30.3 TFLOPS | NVIDIA Ada whitepaper v2.1, appendix D |
-| Power limit | 72 W | nvidia-smi |
-| PCIe | Gen 4 x16 | nvidia-smi |
+| **LayerNorm** | Rescales each word's 256 numbers to a standard range (average 0, spread 1). | Resetting the volume so no word is too loud or too quiet. |
+| **Matrix multiplication (GEMM)** | Mixes the numbers of each word into new ones. Done by NVIDIA's cuBLAS library. | A big recipe that blends ingredients in fixed proportions. |
+| **Attention** | Each word looks back at the earlier words and decides which ones matter to it. It never looks ahead. | Re-reading the start of a sentence to understand the current word. |
+| **Softmax** (inside attention) | Turns raw scores into percentages that add up to 100%. | Splitting your attention: 70% here, 20% there, 10% elsewhere. |
+| **GELU** | Lets strong signals through and dampens weak or negative ones. | A soft on/off switch, like a dimmer. |
+| **Residual add** | Adds the step's input back to its output. | "Keep the original and add the changes," so nothing gets lost. |
 
-### 2.2 Measured baselines (our own micro-benchmarks)
+---
 
-| Measurement | Result | Why it matters |
-|---|---|---|
-| Copy kernel, 1 GiB (much larger than L2, so it goes to DRAM) | **232.0 GB/s** (min 231.7, max 232.2; 77% of theoretical) | The realistic ceiling for kernels limited by DRAM bandwidth. Use this, not 300 GB/s, for "% of peak". |
-| Copy kernel, 4 MiB (fits in L2, repeated) | **1457 GB/s** (min 1455, max 1503) | Our tensors are 1-4 MB, so with repeated timing they live in L2 and run ~5-6x faster than DRAM. Timings must say whether they are "warm" (L2) or "cold" (L2 flushed). |
-| Empty kernel, back-to-back launches | **1.42 us per launch** (min 1.41, max 1.42) | The cost of launching a kernel. A naive elementwise kernel on 1 MB may take only a few us, so launch overhead is a large fraction. This motivates fusion and CUDA Graphs. |
+## Before and after
 
-Median of 11 runs each, measured 2026-12-05 on `alakazam-06` by [`tools/probe/ceilings.cu`](tools/probe/ceilings.cu). Raw data: [`results/ceilings.csv`](results/ceilings.csv). Writing 96 MB to flush L2 (used for "cold" timings) takes 0.42 ms.
+### Original pipeline (starter kit, simple v1 kernels)
 
-### 2.3 Host node
+![Original pipeline](docs/imgs/original-pipeline.png)
 
-| Property | Value |
+Ten steps run one after another. **Attention alone takes more than half the time.**
+
+### Final optimized pipeline
+
+![Final optimized pipeline](docs/imgs/final-pipeline.png)
+
+Blue boxes are kernels written in this project, orange boxes are cuBLAS matrix multiplications, and the green box is two steps merged into one. The dashed outer box means the whole pass is recorded once and replayed with a single command (a CUDA Graph).
+
+*(The diagrams are drawn in Excalidraw. The source files are [`docs/imgs/original-pipeline.excalidraw`](docs/imgs/original-pipeline.excalidraw) and [`docs/imgs/final-pipeline.excalidraw`](docs/imgs/final-pipeline.excalidraw), and you can open them at [excalidraw.com](https://excalidraw.com).)*
+
+---
+
+## Results at a glance
+
+| Comparison | Speed-up |
 |---|---|
-| CPU | 2 x AMD EPYC 9124 (16 cores each, 64 threads), 2 NUMA nodes |
-| RAM | 251 GiB |
-| GPU attached to | NUMA node 0 (CPUs 0-15, 32-47) |
-| OS | Debian 12 (bookworm), kernel 6.1 |
+| Final GPU block vs the original GPU block | **~3.3× faster** |
+| Final GPU block vs the CPU code | **~2,300× faster** |
+| Original GPU block vs the CPU code | ~700× faster |
 
-The CPU reference timings in the report come from this CPU, running single-threaded.
+Per kernel, best version vs the first simple version:
 
-### 2.4 Software
-
-| Tool | Version | Status on the L4 |
+| Kernel | Speed-up | Why |
 |---|---|---|
-| `nvcc` (CUDA toolkit) | 11.8 (V11.8.89) | Works. 11.8 is the **first** toolkit with Ada (`sm_89`) support. |
-| NVIDIA driver | 525.147.05 (supports CUDA 12.0) | OK |
-| `cmake` | 3.25.1 | OK (the starter kit needs 3.18 or newer) |
-| `gcc` / `g++` | 12.2.0 | OK |
-| `nvprof` | 11.8 | **Does not work.** Message: "nvprof is not supported on devices with compute capability 8.0 and higher". The starter-kit README's nvprof instructions do not apply here. |
-| `ncu` (Nsight Compute) | 2022.3.0 | Installed and supports Ada, but **blocked**: `ERR_NVGPUCTRPERM`. The driver lets only admins read the GPU's hardware counters. Only the cluster admins can change this. |
-| `nsys` (Nsight Systems) | 2022.4.2.1 | **Crashes** at the end of profiling: "No GPU associated to the given UUID". Likely this old nsys version does not handle the L4. A newer nsys in the home folder is an option to try. |
-
-**Consequence for the measurement plan.** Until counter access or a working nsys is available, the measurements are:
-* cudaEvent timings (the tests already do this);
-* effective bandwidth = bytes moved / time, compared with the measured 232 GB/s (DRAM) and the L2 numbers;
-* compiler resource reports (`-Xptxas -v`: registers and shared memory per kernel);
-* theoretical occupancy from `cudaOccupancyMaxActiveBlocksPerMultiprocessor`.
-
-This is a known limitation and is stated as such in the report.
+| Softmax | **~23× faster** | 32 threads share one row instead of one thread doing it alone |
+| LayerNorm | **~21× faster** | the same idea |
+| Attention | **~7× faster** | words load the earlier words once and share them |
+| GELU | ~1.2× faster | it was already fast, so little was left to gain |
+| Residual add | no change | already as fast as memory allows, so the simple version stays |
 
 ---
 
-## 3. Cluster workflow (DI cluster, OAR scheduler)
+## What made it faster (short version)
 
-You edit code on a laptop (macOS, which has no NVIDIA GPU). The code is compiled and run on a GPU node of the DI cluster.
+The block is small, so the GPU spends most of its time **waiting for memory** and **sitting idle between steps**, not computing. Every win came from fixing one of those two problems.
 
-### 3.1 Access
+**1. Read memory the way the hardware likes it (coalescing).**
+GPU threads work in teams of 32 (a *warp*). When the 32 threads read numbers that sit side by side, memory hands them over in one go. When they read scattered numbers, it takes up to 32 separate trips.
+*Picture:* a bus picking up 32 people at one stop instead of stopping 32 times.
+→ LayerNorm and softmax became **20×+ faster**.
 
-```sshconfig
-# ~/.ssh/config
-Host dicluster
-    HostName cluster.di.fct.unl.pt
-    User <login>
-    Port 12034
-    IdentityFile ~/.ssh/id_rsa
-```
+**2. Pass values directly between threads (warp shuffle).**
+To add up a row, the 32 threads hand their partial sums straight to each other instead of writing them to memory and reading them back.
+*Picture:* passing notes along a row of desks instead of going to the board.
 
-* Run `ssh-copy-id -i ~/.ssh/id_rsa.pub dicluster` once. After that, `ssh dicluster` works without a password.
-* The login node (`frontend`) has **no GPU**. Never run GPU code there; always go through OAR.
-* `/home` is shared by NFS across all nodes and is **not backed up**. Git (GitHub) is the backup.
+**3. Load once, reuse many times (tiling with shared memory).**
+In attention, a group of 32 words loads a chunk of earlier words into a small, very fast on-chip memory, and all 32 use it before it is thrown away.
+*Picture:* bringing a box of books to your desk instead of walking to the library for every page.
+→ Attention became **~7× faster**.
 
-### 3.2 OAR cheat-sheet
+**4. Load four numbers at once (vectorized loads).**
+Each thread grabs four neighbouring numbers with one instruction.
+→ Small gain for GELU.
 
-| Task | Command |
-|---|---|
-| Interactive shell on a node (default walltime 1 h) | `oarsub -I` |
-| Interactive shell on an L4 node | `oarsub -I -p "cluster='alakazam'"` |
-| Batch job with walltime and output files | `oarsub -p "cluster='alakazam'" -l nodes=1,walltime=0:20:00 -O out.txt -E err.txt ./job.sh` |
-| Job status | `oarstat -u` (yours), `oarstat -fj <id>` (details), `oarstat -s -j <id>` (state only) |
-| Cancel | `oardel <id>` |
-| Extend walltime | `oarwalltime <id> +0:30` |
-| Node list / live usage | `oarnodes`; Gantt chart: https://cluster.di.fct.unl.pt/drawgantt-svg/drawgantt.php |
+**5. Merge two steps into one (kernel fusion).**
+"Residual add" and the LayerNorm right after it now run as one kernel, which saves one trip through memory and one kernel start.
+*Picture:* doing two errands in a single trip.
+→ Small but real gain.
 
-Notes:
-* An admission rule restricts `cp` accounts to permitted nodes. Interactive jobs land on `alakazam-*` nodes (8 nodes, 64 threads, 252 GB RAM each).
-* **Pin the node type** (`-p "cluster='alakazam'"`) so that every benchmark in the report runs on the same GPU model.
-* `walltime` must be the **last** item in `-l`.
-* OAR writes the `-O`/`-E` files a few seconds after the job ends, so wait for the `Terminated` state before reading them.
-* The OAR docs are at https://cluster.di.fct.unl.pt/docs/usage/getting_started/. The hardware page needs a login.
+**6. Record the whole pass and replay it (CUDA Graph).**
+Normally the CPU starts each of the ten steps separately, and the GPU idles a little between them. A CUDA Graph records the sequence once and replays it with a single call.
+*Picture:* pressing play on a playlist instead of starting every song by hand.
+→ The fastest final version, a few percent faster.
 
-### 3.3 Build and run (scripts, from the laptop)
+**What did *not* help (and is explained in the report):** splitting the Q/K/V multiplication into three smaller ones, running them side by side on three *streams* (parallel queues, like three checkout lanes), a bigger LayerNorm team, and a well-known softmax trick meant for long rows. Most of the gain (about 3.2× of the 3.3×) came from the better kernels; the pipeline changes added the last few percent.
+
+**What is still open:** after tiling, attention is limited by *too little parallel work* (the GPU is only partly busy), not by memory. Splitting each word's work over more threads, as FlashAttention does, is the next step.
+
+---
+
+## How we checked it
+
+- Every kernel and the whole block are compared with the CPU result before anything is timed.
+- Times are measured on the GPU itself (CUDA events), as the median of 11 runs.
+- A change only counts as "faster" if it beats the normal run-to-run noise.
+- The professional GPU profilers could not run on the cluster, so explanations of *why* something is faster are based on timings and compiler reports and are marked "likely" in the report.
+
+---
+
+## Run it yourself
+
+On a GPU node of the cluster:
 
 ```sh
-scripts/submit.sh all      # sync code, queue a whole-node job (modes: test|block|ceilings|all)
-scripts/fetch.sh           # later: job state, or copy results/ back and print the output
+scripts/submit.sh all        # sync code, build, test and time everything
+scripts/fetch.sh             # copy the results back
+python3 scripts/plots.py     # turn results/*.csv into the report's numbers
 ```
 
-* The cluster accepts only whole-node jobs, and nodes can be busy for hours, so `submit.sh` returns at once. `--wait` polls instead.
-* On the node, `scripts/build.sh` builds two trees: `bin-check/` (with `-DCHECK`, for correctness) and `bin-time/` (without, for timing).
-
-### 3.4 Build and run by hand (starter kit)
+By hand, with the starter kit's build:
 
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release        # GPU arch auto-detected; if not: -DCMAKE_CUDA_ARCHITECTURES=89
-cmake --build build                                   # the five kernel tests
-cmake --build build --target block_forward            # the assembled pipeline
-./bin/layernorm_forward_test                          # correctness (PASS/FAIL) + timing
-./bin/block_forward 2 gpu                             # whole block, kernel version 2
-./bin/block_forward 1 cpu                             # CPU baseline
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build && cmake --build build --target block_forward
+./bin/layernorm_forward_test     # correctness (PASS/FAIL) + timing for one kernel
+./bin/block_forward 2 gpu        # whole block on the GPU
+./bin/block_forward 1 cpu        # CPU baseline
 ```
 
-* Use `-DCMAKE_CUDA_FLAGS="-DCHECK"` while developing; it turns on CUDA error checking.
-* Remove it for timing runs.
+**Hardware:** NVIDIA L4 (Ada Lovelace, 58 multiprocessors, 48 MB L2 cache), CUDA 11.8.
 
 ---
 
-## 4. Sources, attribution and how prior work is used
+## Repository map
 
-This project builds openly on public work, and every use is recorded.
-
-* **Starter kit.** The course starter kit (`MEI-ParallelComputingLabs/compar2627_project2`) provides the CPU reference, the tests, the cuBLAS linear layer and the pipeline driver.
-* **llm.c.** The starter kit's structure closely follows Andrej Karpathy's [llm.c](https://github.com/karpathy/llm.c) (`dev/cuda/`), which has kernels of the same names with numbered versions.
-* **The rule.** Prior work is studied for its *core idea*. The kernels here are then written from that understanding, not copied.
-* **What gets recorded.** For every kernel version, [`LOGS.md`](LOGS.md) and the PR description record:
-  * which source the idea came from;
-  * what was taken (the idea, the algorithm, or a specific trick);
-  * what was changed or adapted, and why;
-  * how our measured result compares with the source's claim.
-* **Bibliography.** The full list is in [`docs/research/prior-art.md`](docs/research/prior-art.md).
+```
+src/project/     our kernels (v1 simple, v2/v3 faster)
+src/assemble/    the whole block (pipeline variants)
+test/            correctness tests against the CPU
+scripts/         cluster build, run and plotting scripts
+results/         measured timings (CSV)
+report/          the report (report.tex, report.pdf)
+docs/imgs/       the pipeline diagrams
+docs/research/   prior work and sources
+```
 
 ---
 
-## 5. Repository layout
+## Acknowledgements
 
-```
-include/ src/ test/      starter kit (kernels live in src/project/, pipeline in src/assemble/)
-third_party/googletest/  Google Test (starter-kit submodule)
-scripts/                 sync.sh, submit.sh, oar.sh, job.sh, build.sh, fetch.sh
-tools/probe/             hardware probe and ceilings benchmark (section 2)
-docs/designs/            the design doc (the build plan)
-docs/starter-kit-README.md  the starter kit's own README
-docs/ROADMAP.md          stages, PRs, grading map
-docs/research/           prior art and sources
-docs/reviews/            design-stage review reports and the concepts brief
-docs/env/                raw environment captures
-results/                 benchmark CSVs and figures (per PR)
-report/                  the report: report.tex on the course template (acmart), report.pdf
-LOGS.md                  session log: decisions, sources, measurements, surprises
-```
+Ideas from the work below were studied and then written from scratch here; no code was copied. Every source and what was taken from it is recorded in [`docs/research/prior-art.md`](docs/research/prior-art.md).
+
+**Starting point**
+- The course starter kit, [`MEI-ParallelComputingLabs/compar2627_project2`](https://github.com/MEI-ParallelComputingLabs/compar2627_project2) (private course repository): CPU reference, tests and cuBLAS pipeline.
+- Andrej Karpathy, [**llm.c**](https://github.com/karpathy/llm.c). The starter kit follows its structure, and its `dev/cuda` kernels were studied for ideas.
+
+**NVIDIA Technical Blog**
+- Justin Luitjens, [CUDA Pro Tip: Increase Performance with Vectorized Memory Access](https://developer.nvidia.com/blog/cuda-pro-tip-increase-performance-with-vectorized-memory-access/) (four numbers per load)
+- Mark Harris, [CUDA Pro Tip: Write Flexible Kernels with Grid-Stride Loops](https://developer.nvidia.com/blog/cuda-pro-tip-write-flexible-kernels-grid-stride-loops/)
+- Justin Luitjens, [Faster Parallel Reductions on Kepler](https://developer.nvidia.com/blog/faster-parallel-reductions-kepler/) (warp shuffle)
+- Cris Cecka, [Pro Tip: cuBLAS Strided Batched Matrix Multiply](https://developer.nvidia.com/blog/cublas-strided-batched-matrix-multiply/)
+- Alan Gray, [Getting Started with CUDA Graphs](https://developer.nvidia.com/blog/cuda-graphs/)
+- Alan Gray, [Optimizing llama.cpp AI Inference with CUDA Graphs](https://developer.nvidia.com/blog/optimizing-llama-cpp-ai-inference-with-cuda-graphs/)
+
+**NVIDIA documentation**
+- [CUDA C Programming Guide 11.8](https://docs.nvidia.com/cuda/archive/11.8.0/cuda-c-programming-guide/index.html) (streams and CUDA Graphs)
+- [cuBLAS Library 11.8](https://docs.nvidia.com/cuda/archive/11.8.0/cublas/index.html)
+- [CUDA C++ Best Practices Guide](https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/) (effective bandwidth)
+- [NVIDIA L4 Tensor Core GPU](https://www.nvidia.com/en-us/data-center/l4/)
+
+**Papers**
+- Milakov and Gimelshein, [Online normalizer calculation for softmax](https://arxiv.org/abs/1805.02867) (2018)
+- Dao et al., [FlashAttention](https://arxiv.org/abs/2205.14135) (NeurIPS 2022)
+- Pati et al., [GOLDYLOC: Global Optimizations & Lightweight Dynamic Logic for Concurrency](https://arxiv.org/abs/2409.02227) (2024)
+
+**Learning material**
+- Computação Paralela 26/27 lectures (NOVA FCT)
+- [How do CUDA kernels work](https://outcomeschool.com/blog/how-do-cuda-kernels-work) (Outcome School)
+
+Claude (Anthropic) was used as a pair programmer and reviewer. All code was read and tested by the author, and every number comes from the committed scripts.
