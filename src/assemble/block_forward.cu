@@ -172,21 +172,25 @@ struct Variant {
     bool qkv_sliced;                 // Q, K, V as three GEMMs (no qkv buffer, no copies)
     bool fuse_resid_ln;              // first residual + LN2 as one kernel (PR 11)
     bool qkv_streams;                // Q, K, V GEMMs on three streams (PR 12; needs qkv_sliced)
+    bool graph;                      // replay the pass from a CUDA Graph (PR 13)
     const char *name;
 };
 }
 static const Variant VARIANTS[] = {
-    // base  ln attn resid gelu  sliced fused  streams  name
-    {-1,     0, 0,   0,    0,    false, false, false,   "kit pipeline, all ops at <version>"},
-    { 0,     2, 2,   1,    2,    false, false, false,   "best version per op"},
-    { 1,     2, 2,   1,    2,    true,  false, false,   "QKV as three sliced GEMMs"},
+    // base  ln attn resid gelu  sliced fused  streams graph  name
+    {-1,     0, 0,   0,    0,    false, false, false,  false, "kit pipeline, all ops at <version>"},
+    { 0,     2, 2,   1,    2,    false, false, false,  false, "best version per op"},
+    { 1,     2, 2,   1,    2,    true,  false, false,  false, "QKV as three sliced GEMMs"},
     // Base 1, not 2: variant 2 was slower than 1 (PR 10), and the design's
     // rule says variant 3 builds on the faster of the two.
-    { 1,     2, 2,   1,    2,    false, true,  false,   "fused residual + LayerNorm"},
+    { 1,     2, 2,   1,    2,    false, true,  false,  false, "fused residual + LayerNorm"},
     // Streams need three separate GEMMs to overlap, so variant 4 turns on
     // slicing and streams together (variant 3 did not slice). Design doc,
     // "Pipeline variants", row 4.
-    { 3,     2, 2,   1,    2,    true,  true,  true,    "Q, K, V GEMMs on three streams"},
+    { 3,     2, 2,   1,    2,    true,  true,  true,   false, "Q, K, V GEMMs on three streams"},
+    // Variant 4's pass, captured once into a CUDA Graph and replayed with one
+    // cudaGraphLaunch per pass. Kept even if slower (design doc, row 5).
+    { 4,     2, 2,   1,    2,    true,  true,  true,   true,  "variant 4 replayed from a CUDA Graph"},
 };
 static constexpr int N_VARIANTS = sizeof(VARIANTS) / sizeof(VARIANTS[0]);
 
@@ -197,6 +201,12 @@ static Variant resolve_variant(int variant, int version) {
     // cudaMemcpy2D copies would not be ordered with a non-blocking s0.
     if (p.qkv_streams && !p.qkv_sliced) {
         std::cerr << "variant " << variant << ": qkv_streams needs qkv_sliced" << std::endl;
+        std::exit(1);
+    }
+    // Capture on the legacy default stream is invalid (CUDA Programming Guide
+    // 11.8, 3.2.7.6.3.2), so a graph needs the non-blocking streams of PR 12.
+    if (p.graph && !p.qkv_streams) {
+        std::cerr << "variant " << variant << ": graph needs qkv_streams" << std::endl;
         std::exit(1);
     }
     if (variant == 0) p.v_ln = p.v_attn = p.v_resid = p.v_gelu = version;
@@ -214,8 +224,15 @@ struct Exec {
     cublasHandle_t h0, h1, h2;
     cudaEvent_t fork, k_done, v_done;
     bool streams;
+    void *ws[3];  // cuBLAS workspaces we own (PR 13), with streams; else null
 };
 }
+
+// cuBLAS docs ("CUDA Graphs Support"): a handle without a user workspace
+// allocates one each time it is captured into a new graph, so the docs
+// recommend giving it one with cublasSetWorkspace, at least 4 MiB. Variants 4
+// and 5 both get them (PR 13 review), so the two differ only by the graph.
+static constexpr size_t CUBLAS_WS_BYTES = 4u << 20;
 
 static Exec make_exec(bool streams) {
     Exec e{};
@@ -229,6 +246,14 @@ static Exec make_exec(bool streams) {
     CUBLAS_OK(cublasSetStream(e.h0, e.s0));
     CUBLAS_OK(cublasSetStream(e.h1, e.s1));
     CUBLAS_OK(cublasSetStream(e.h2, e.s2));
+    {
+        // After cublasSetStream, which resets the workspace (cuBLAS docs, cublasSetStream).
+        cublasHandle_t hs[] = {e.h0, e.h1, e.h2};
+        for (int i = 0; i < 3; i++) {
+            CUDA_CHECK(cudaMalloc(&e.ws[i], CUBLAS_WS_BYTES));
+            CUBLAS_OK(cublasSetWorkspace(hs[i], e.ws[i], CUBLAS_WS_BYTES));
+        }
+    }
     // Events used only for ordering, not timing: DisableTiming makes them cheaper.
     cudaEvent_t *es[] = {&e.fork, &e.k_done, &e.v_done};
     for (cudaEvent_t *ev: es) CUDA_CHECK(cudaEventCreateWithFlags(ev, cudaEventDisableTiming));
@@ -244,6 +269,7 @@ static void free_exec(const Exec &e) {
     for (cudaStream_t s: ss) CUDA_CHECK(cudaStreamDestroy(s));
     cudaEvent_t es[] = {e.fork, e.k_done, e.v_done};
     for (cudaEvent_t ev: es) CUDA_CHECK(cudaEventDestroy(ev));
+    for (void *w: e.ws) if (w) CUDA_CHECK(cudaFree(w));
 }
 
 // One forward pass on the GPU. Input and weights in `d` (device
@@ -332,6 +358,42 @@ static void run_gpu(int version, int variant, bool show_variant, const Params &h
     // Warm-up (untimed).
     gpu_forward(p, e, d, b);
     CUDA_CHECK(cudaDeviceSynchronize());
+
+    // Graph (PR 13): record one pass on s0 into a graph instead of running it.
+    // The fork/join events become edges, so K and V still run beside Q.
+    // Capture, instantiation and the first launch (which uploads the graph)
+    // are one-off costs: measured here, printed on their own line, untimed.
+    cudaGraph_t graph = nullptr;
+    cudaGraphExec_t graph_exec = nullptr;
+    if (p.graph) {
+        const auto g0 = std::chrono::steady_clock::now();
+        CUDA_CHECK(cudaStreamBeginCapture(e.s0, cudaStreamCaptureModeGlobal));
+        gpu_forward(p, e, d, b);
+        CUDA_CHECK(cudaStreamEndCapture(e.s0, &graph));
+        CUDA_CHECK(cudaGraphInstantiateWithFlags(&graph_exec, graph, 0));
+        const auto g1 = std::chrono::steady_clock::now();
+        CUDA_CHECK(cudaGraphLaunch(graph_exec, e.s0));
+        CUDA_CHECK(cudaStreamSynchronize(e.s0));
+        const auto g2 = std::chrono::steady_clock::now();
+        size_t nodes = 0;
+        CUDA_CHECK(cudaGraphGetNodes(graph, nullptr, &nodes));
+        // What the graph holds: kernel nodes vs anything else (memset, event, ...).
+        cudaGraphNode_t list[64];
+        size_t n_list = 64, n_kernel = 0, n_memset = 0, n_other = 0;
+        CUDA_CHECK(cudaGraphGetNodes(graph, list, &n_list));
+        for (size_t i = 0; i < n_list; i++) {
+            cudaGraphNodeType t;
+            CUDA_CHECK(cudaGraphNodeGetType(list[i], &t));
+            if (t == cudaGraphNodeTypeKernel) n_kernel++;
+            else if (t == cudaGraphNodeTypeMemset) n_memset++;
+            else n_other++;
+        }
+        // The first launch includes running one pass (~0.26 ms), not only the upload.
+        printf("graph: %zu nodes (%zu kernel, %zu memset, %zu other); capture + instantiate %.3f ms, "
+               "first launch incl. one pass %.3f ms (once, untimed)\n", nodes, n_kernel, n_memset, n_other,
+               std::chrono::duration<double, std::milli>(g1 - g0).count(),
+               std::chrono::duration<double, std::milli>(g2 - g1).count());
+    }
     // The warm-up already wrote resid2. Fill it with NaN so the check below
     // judges the timed passes, not the warm-up (PR 0.5). The fill runs on the
     // legacy default stream, which a non-blocking s0 does not wait for, so
@@ -344,7 +406,15 @@ static void run_gpu(int version, int variant, bool show_variant, const Params &h
     CUDA_CHECK(cudaEventCreate(&start));
     CUDA_CHECK(cudaEventCreate(&stop));
     CUDA_CHECK(cudaEventRecord(start, e.s0));
-    for (int i = 0; i < GPU_REPS; i++) gpu_forward(p, e, d, b);
+    // Host time to enqueue the passes (PR 13): the CPU returns from each
+    // launch before the GPU has run it, so this is the CPU's share alone. If it
+    // is much smaller than the GPU time, launch cost is hidden behind the GPU.
+    const auto host_t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < GPU_REPS; i++) {
+        if (p.graph) CUDA_CHECK(cudaGraphLaunch(graph_exec, e.s0));
+        else gpu_forward(p, e, d, b);
+    }
+    const auto host_t1 = std::chrono::steady_clock::now();
     CUDA_CHECK(cudaEventRecord(stop, e.s0));
     CUDA_CHECK(cudaEventSynchronize(stop));
     if (!sync_ok()) {
@@ -354,17 +424,24 @@ static void run_gpu(int version, int variant, bool show_variant, const Params &h
     float ms = 0;
     CUDA_CHECK(cudaEventElapsedTime(&ms, start, stop));
     if (show_variant)  // three-argument form
-        printf("GPU (version %d, variant %d: %s; ln v%d attn v%d resid v%d gelu v%d%s%s%s): %.4f ms/forward pass (avg over %d)\n",
+        printf("GPU (version %d, variant %d: %s; ln v%d attn v%d resid v%d gelu v%d%s%s%s%s): %.4f ms/forward pass (avg over %d)\n",
                version, variant, p.name, p.v_ln, p.v_attn, p.v_resid, p.v_gelu, p.qkv_sliced ? ", sliced QKV" : "",
                p.fuse_resid_ln ? ", fused resid+LN2" : "", p.qkv_streams ? ", 3 streams" : "",
-               ms / GPU_REPS, GPU_REPS);
+               p.graph ? ", CUDA Graph" : "", ms / GPU_REPS, GPU_REPS);
     else               // the kit's two-argument form prints exactly the kit's line
         printf("GPU (version %d): %.4f ms/forward pass (avg over %d)\n", version, ms / GPU_REPS, GPU_REPS);
+    if (show_variant)
+        printf("host: %.2f us/pass to enqueue (avg over %d)\n",
+               std::chrono::duration<double, std::micro>(host_t1 - host_t0).count() / GPU_REPS, GPU_REPS);
 
     CUDA_CHECK(cudaMemcpy(out, b.resid2, ROWS * C * sizeof(float), cudaMemcpyDeviceToHost));
 
     CUDA_CHECK(cudaEventDestroy(start));
     CUDA_CHECK(cudaEventDestroy(stop));
+    if (p.graph) {
+        CUDA_CHECK(cudaGraphExecDestroy(graph_exec));
+        CUDA_CHECK(cudaGraphDestroy(graph));
+    }
     free_exec(e);
     free_gpu_buffers(b);
     float *params[] = {
